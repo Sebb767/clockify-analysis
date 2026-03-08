@@ -371,14 +371,29 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .max()
                 .unwrap_or(0);
 
-            let remaining_workdays =
-                date::count_workdays_from(period.year, period.month, last_worked_day + 1);
+            let time_off = cfg.time_off_dates()
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+            let remaining_workdays = (last_worked_day + 1
+                ..=date::days_in_month(period.year, period.month))
+                .filter(|&d| {
+                    if !date::is_workday(period.year, period.month, d) {
+                        return false;
+                    }
+                    let date =
+                        chrono::NaiveDate::from_ymd_opt(period.year, period.month, d).unwrap();
+                    !time_off.contains(&date)
+                })
+                .count() as u32;
             let remaining_secs = remaining_workdays as i64 * 8 * 3600;
 
             println!("{sep}");
             println!("Worked:    {:<10}  ({} entries)", date::format_duration(total_secs), entries.len());
-            println!("Remaining: {:<10}  ({remaining_workdays} workdays × 8h)", date::format_duration(remaining_secs));
-            println!("Estimated: {}", date::format_duration(total_secs + remaining_secs));
+            if remaining_workdays == 0 {
+                println!("Remaining: None");
+            } else {
+                println!("Remaining: {:<10}  ({remaining_workdays} workdays × 8h)", date::format_duration(remaining_secs));
+                println!("Estimated: {}", date::format_duration(total_secs + remaining_secs));
+            }
         }
     }
 
