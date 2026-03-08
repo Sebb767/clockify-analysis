@@ -39,8 +39,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Command::CreateDefaultEntries { day } => {
             todo!("create-default-entries --day={day}")
         }
-        Command::Summary { month, year } => {
-            let period = date::resolve(month.as_deref(), year)
+        Command::Summary { period } => {
+            let period = date::resolve(period.month.as_deref(), period.year)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
             let project_id = require_env("WORK_PROJECT_ID")?;
             let user = api::get_user(&client).await?;
