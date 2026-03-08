@@ -1,3 +1,6 @@
+use std::collections::{BTreeMap, HashSet};
+
+use chrono::NaiveDate;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -6,6 +9,8 @@ pub struct Config {
     pub general: General,
     #[serde(rename = "default-tasks")]
     pub default_tasks: Option<DefaultTasks>,
+    #[serde(rename = "time-off", default)]
+    pub time_off: BTreeMap<String, Vec<String>>,
 }
 
 impl Default for Config {
@@ -13,7 +18,22 @@ impl Default for Config {
         Self {
             general: General::default(),
             default_tasks: None,
+            time_off: BTreeMap::new(),
         }
+    }
+}
+
+impl Config {
+    /// Returns all time-off dates across all configured years as a flat set.
+    pub fn time_off_dates(&self) -> Result<HashSet<NaiveDate>, String> {
+        let mut all = HashSet::new();
+        for (year_str, days) in &self.time_off {
+            let year: i32 = year_str
+                .parse()
+                .map_err(|_| format!("Invalid year in [time-off]: '{year_str}'"))?;
+            all.extend(resolve_time_off(days, year)?);
+        }
+        Ok(all)
     }
 }
 
@@ -38,12 +58,12 @@ impl Default for General {
     }
 }
 
-fn default_minimum_work_hour_warning_threshold() -> u32 {
-    7
-}
-
 fn default_timezone() -> String {
     "Europe/Berlin".to_string()
+}
+
+fn default_minimum_work_hour_warning_threshold() -> u32 {
+    7
 }
 
 #[derive(Deserialize)]
@@ -55,6 +75,47 @@ pub struct DefaultTasks {
 pub struct DefaultEntry {
     pub description: String,
     pub minutes: u32,
+}
+
+fn resolve_time_off(days: &[String], year: i32) -> Result<HashSet<NaiveDate>, String> {
+    let mut dates = HashSet::new();
+    for entry in days {
+        let entry = entry.trim();
+        if let Some((start_str, end_str)) = entry.split_once(" - ") {
+            let start = parse_day_month(start_str, year)?;
+            let end = parse_day_month(end_str, year)?;
+            if start > end {
+                return Err(format!("Time-off range end is before start: '{entry}'"));
+            }
+            let mut d = start;
+            while d <= end {
+                dates.insert(d);
+                d += chrono::Duration::days(1);
+            }
+        } else {
+            dates.insert(parse_day_month(entry, year)?);
+        }
+    }
+    Ok(dates)
+}
+
+fn parse_day_month(s: &str, year: i32) -> Result<NaiveDate, String> {
+    let s = s.trim().trim_end_matches('.');
+    let mut parts = s.split('.');
+    let day: u32 = parts
+        .next()
+        .unwrap_or("")
+        .trim()
+        .parse()
+        .map_err(|_| format!("Invalid day in time-off date: '{s}'"))?;
+    let month: u32 = parts
+        .next()
+        .unwrap_or("")
+        .trim()
+        .parse()
+        .map_err(|_| format!("Invalid month in time-off date: '{s}'"))?;
+    NaiveDate::from_ymd_opt(year, month, day)
+        .ok_or_else(|| format!("Invalid time-off date: {day}.{month}.{year}"))
 }
 
 pub fn load() -> Result<Config, Box<dyn std::error::Error>> {

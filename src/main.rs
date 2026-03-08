@@ -4,6 +4,7 @@ mod config;
 mod date;
 
 use std::collections::BTreeMap;
+use chrono::Datelike;
 
 use clap::Parser;
 use cli::{Cli, Command};
@@ -177,6 +178,32 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         "{day}  {time}  pause entry has unexpected description: '{}'",
                         entry.description.as_deref().unwrap_or(""),
                     ));
+                }
+            }
+
+            // Check 6: workdays with no tracked time that are not marked as time-off.
+            let time_off = cfg.time_off_dates()
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+            let today = chrono::Utc::now().with_timezone(&tz).date_naive();
+            for day_n in 1..=date::days_in_month(period.year, period.month) {
+                let date = chrono::NaiveDate::from_ymd_opt(period.year, period.month, day_n).unwrap();
+                if date >= today { break; }
+                if !date::is_workday(period.year, period.month, day_n) { continue; }
+                if time_off.contains(&date) { continue; }
+                let day_str = format!("{:04}-{:02}-{:02}", period.year, period.month, day_n);
+                if !work_by_day.contains_key(&day_str) {
+                    messages.push(format!("{day_str}  no time tracked"));
+                }
+            }
+
+            // Check 7: time logged on a non-workday or time-off day.
+            for day_str in work_by_day.keys() {
+                if let Ok(date) = chrono::NaiveDate::parse_from_str(day_str, "%Y-%m-%d") {
+                    if time_off.contains(&date) {
+                        messages.push(format!("{day_str}  time logged on a time-off day"));
+                    } else if !date::is_workday(date.year(), date.month(), date.day()) {
+                        messages.push(format!("{day_str}  time logged on a non-workday"));
+                    }
                 }
             }
 

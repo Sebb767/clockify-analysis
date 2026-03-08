@@ -17,3 +17,9 @@ minutes = 15
 description = "Routinetätigkeit - Review der offenen PRs"
 minutes = 30
 
+[time-off]
+2025 = [
+    "24.2.",
+    "26.2.",
+    "2.4. - 6.4.",
+]
