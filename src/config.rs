@@ -48,6 +48,7 @@ pub struct General {
     pub pause_project_id: Option<String>,
     #[serde(default = "default_minimum_work_hour_warning_threshold")]
     pub minimum_work_hour_warning_threshold: u32,
+    pub public_holiday_file: Option<String>,
 }
 
 impl Default for General {
@@ -57,6 +58,7 @@ impl Default for General {
             work_project_id: None,
             pause_project_id: None,
             minimum_work_hour_warning_threshold: default_minimum_work_hour_warning_threshold(),
+            public_holiday_file: None,
         }
     }
 }
@@ -128,6 +130,36 @@ fn parse_day_month(s: &str, year: i32) -> Result<NaiveDate, String> {
         .map_err(|_| format!("Invalid month in time-off date: '{s}'"))?;
     NaiveDate::from_ymd_opt(year, month, day)
         .ok_or_else(|| format!("Invalid time-off date: {day}.{month}.{year}"))
+}
+
+const EMBEDDED_HOLIDAYS: &str = include_str!("../nuremberg-public-holidays.txt");
+
+/// Load public holidays from the configured file path, or fall back to the embedded list.
+pub fn load_public_holidays(path: Option<&str>) -> Result<HashSet<NaiveDate>, String> {
+    let owned;
+    let text = if let Some(p) = path {
+        owned = std::fs::read_to_string(p)
+            .map_err(|e| format!("Failed to read public holiday file '{p}': {e}"))?;
+        owned.as_str()
+    } else {
+        EMBEDDED_HOLIDAYS
+    };
+    parse_holiday_lines(text)
+}
+
+fn parse_holiday_lines(text: &str) -> Result<HashSet<NaiveDate>, String> {
+    let mut dates = HashSet::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let date_str = line.split_whitespace().next().unwrap_or("");
+        let date = NaiveDate::parse_from_str(date_str, "%Y-%m-%d")
+            .map_err(|_| format!("Invalid date in holiday file: '{date_str}'"))?;
+        dates.insert(date);
+    }
+    Ok(dates)
 }
 
 pub fn load() -> Result<Config, Box<dyn std::error::Error>> {

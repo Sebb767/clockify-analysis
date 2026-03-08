@@ -8,6 +8,9 @@ minimum_work_hour_warning_threshold = 7
 work_project_id = "your_project_id_here"
 pause_project_id = "your_pause_project_id_here"
 
+# Override the embedded public holiday list (format: "YYYY-MM-DD Name" per line)
+# public_holiday_file = "/path/to/holidays.txt"
+
 [default-tasks]
 [[default-tasks.entries]]
 description = "Routinetätigkeit - Team-Postfachbearbeitung"

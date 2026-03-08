@@ -26,6 +26,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let cli = Cli::parse();
     let cfg = config::load()?;
+    let public_holidays = config::load_public_holidays(cfg.general.public_holiday_file.as_deref())
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     let tz: chrono_tz::Tz = cfg.general.timezone.parse().map_err(|_| {
         std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
@@ -232,7 +234,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let date = chrono::NaiveDate::from_ymd_opt(period.year, period.month, day_n).unwrap();
                 if date >= today { break; }
                 if !date::is_workday(period.year, period.month, day_n) { continue; }
-                if time_off.contains(&date) { continue; }
+                if time_off.contains(&date) || public_holidays.contains(&date) { continue; }
                 let day_str = format!("{:04}-{:02}-{:02}", period.year, period.month, day_n);
                 if !work_by_day.contains_key(&day_str) {
                     messages.push(format!("{day_str}  no time tracked"));
@@ -456,7 +458,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     let mut d = remaining_start;
                     let mut count = 0u32;
                     while d <= budget_end {
-                        if date::is_workday(d.year(), d.month(), d.day()) && !time_off.contains(&d) {
+                        if date::is_workday(d.year(), d.month(), d.day()) && !time_off.contains(&d) && !public_holidays.contains(&d) {
                             count += 1;
                         }
                         d += chrono::Duration::days(1);
@@ -544,7 +546,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     let date =
                         chrono::NaiveDate::from_ymd_opt(period.year, period.month, d).unwrap();
-                    !time_off.contains(&date)
+                    !time_off.contains(&date) && !public_holidays.contains(&date)
                 })
                 .count() as u32;
             let remaining_secs = remaining_workdays as i64 * 8 * 3600;
