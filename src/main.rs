@@ -88,7 +88,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             // Fetch all existing entries for the local day.
-            let project_id = require_env("WORK_PROJECT_ID")?;
+            let project_id = cfg.general.work_project_id.as_deref().ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "'work_project_id' is not set in [general] section of config.toml",
+                )
+            })?.to_string();
             let user = api::get_user(&client).await?;
             let day_start = date::local_to_utc_iso(year, month, day_n, 0, 0, tz)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
@@ -153,7 +158,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Command::Summary { period } => {
             let period = date::resolve(period.month.as_deref(), period.year)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
-            let project_id = require_env("WORK_PROJECT_ID")?;
+            let project_id = cfg.general.work_project_id.as_deref().ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "'work_project_id' is not set in [general] section of config.toml",
+                )
+            })?.to_string();
             let user = api::get_user(&client).await?;
             let entries = api::get_time_entries(
                 &client,

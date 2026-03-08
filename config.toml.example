@@ -1,5 +1,7 @@
 [general]
 timezone = "Europe/Berlin"
+work_project_id = "your_project_id_here"
+pause_project_id = "your_pause_project_id_here"  # optional
 
 [default-tasks]
 entries = [

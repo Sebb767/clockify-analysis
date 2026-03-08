@@ -21,11 +21,17 @@ impl Default for Config {
 pub struct General {
     #[serde(default = "default_timezone")]
     pub timezone: String,
+    pub work_project_id: Option<String>,
+    pub pause_project_id: Option<String>,
 }
 
 impl Default for General {
     fn default() -> Self {
-        Self { timezone: default_timezone() }
+        Self {
+            timezone: default_timezone(),
+            work_project_id: None,
+            pause_project_id: None,
+        }
     }
 }
 
