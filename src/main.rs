@@ -3,6 +3,8 @@ mod clockify;
 mod config;
 mod date;
 
+use std::collections::BTreeMap;
+
 use clap::Parser;
 use cli::{Cli, Command};
 use clockify::{api, client::ClockifyClient};
@@ -44,6 +46,153 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
         Command::ExportReport => {
             todo!("export-report")
+        }
+
+        Command::Lint { period } => {
+            let period = date::resolve(period.month.as_deref(), period.year)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+
+            let work_project_id = cfg.general.work_project_id.as_deref().ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "'work_project_id' is not set in [general] section of config.toml",
+                )
+            })?;
+            let pause_project_id = cfg.general.pause_project_id.as_deref().ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "'pause_project_id' is not set in [general] section of config.toml",
+                )
+            })?;
+
+            let user = api::get_user(&client).await?;
+
+            // Single fetch for all entries; filter locally.
+            let all_entries = api::get_time_entries(
+                &client, &user.default_workspace, &user.id,
+                None,
+                Some(&period.start_iso()), Some(&period.end_iso()),
+            ).await?;
+
+            // Sum seconds per local day, split by project.
+            let mut work_by_day: BTreeMap<String, i64> = BTreeMap::new();
+            let mut pause_by_day: BTreeMap<String, i64> = BTreeMap::new();
+            let mut entries_by_day: BTreeMap<String, Vec<&clockify::types::TimeEntry>> =
+                BTreeMap::new();
+
+            for entry in &all_entries {
+                let day = date::format_date_local(&entry.time_interval.start, tz);
+                entries_by_day.entry(day.clone()).or_default().push(entry);
+
+                let Some(secs) = entry_duration(entry) else { continue };
+                if entry.project_id.as_deref() == Some(work_project_id) {
+                    *work_by_day.entry(day.clone()).or_insert(0) += secs;
+                } else if entry.project_id.as_deref() == Some(pause_project_id) {
+                    *pause_by_day.entry(day).or_insert(0) += secs;
+                }
+            }
+
+            let mut messages: Vec<String> = Vec::new();
+
+            // Check 1: pause time per day.
+            for (day, &work_secs) in &work_by_day {
+                let pause_secs = pause_by_day.get(day).copied().unwrap_or(0);
+                let required_secs = if work_secs > 9 * 3600 { 60 * 60 } else { 30 * 60 };
+
+                if pause_secs < required_secs {
+                    let reason = if work_secs > 9 * 3600 {
+                        "worked > 9h — need ≥ 60 min pause"
+                    } else {
+                        "need ≥ 30 min pause"
+                    };
+                    messages.push(format!(
+                        "{day}  work: {:<10}  pause: {:<10}  {}",
+                        date::format_duration(work_secs),
+                        date::format_duration(pause_secs),
+                        reason,
+                    ));
+                }
+            }
+
+            // Check 2: overlapping entries within a day.
+            for (day, day_entries) in &mut entries_by_day {
+                day_entries.sort_by_key(|e| {
+                    date::parse_iso_to_secs(&e.time_interval.start).unwrap_or(0)
+                });
+
+                for pair in day_entries.windows(2) {
+                    let (a, b) = (pair[0], pair[1]);
+                    let a_end = a.time_interval.end.as_deref().and_then(date::parse_iso_to_secs);
+                    let b_start = date::parse_iso_to_secs(&b.time_interval.start);
+
+                    if let (Some(a_end), Some(b_start)) = (a_end, b_start) {
+                        if b_start < a_end {
+                            messages.push(format!(
+                                "{day}  overlap: '{}' ({}–{}) and '{}' ({}–{})",
+                                a.description.as_deref().unwrap_or("(no description)"),
+                                date::format_time_local(&a.time_interval.start, tz),
+                                a.time_interval.end.as_deref()
+                                    .map(|s| date::format_time_local(s, tz))
+                                    .unwrap_or_else(|| "?".into()),
+                                b.description.as_deref().unwrap_or("(no description)"),
+                                date::format_time_local(&b.time_interval.start, tz),
+                                b.time_interval.end.as_deref()
+                                    .map(|s| date::format_time_local(s, tz))
+                                    .unwrap_or_else(|| "?".into()),
+                            ));
+                        }
+                    }
+                }
+            }
+
+            // Check 3: each day with work hours must meet the minimum.
+            let min_work_secs = cfg.general.minimum_work_hour_warning_threshold as i64 * 3600;
+            for (day, &work_secs) in &work_by_day {
+                if work_secs < min_work_secs {
+                    messages.push(format!(
+                        "{day}  work: {:<10}  less than {}h tracked",
+                        date::format_duration(work_secs),
+                        cfg.general.minimum_work_hour_warning_threshold,
+                    ));
+                }
+            }
+
+            // Check 4: work entries must have a description.
+            for entry in &all_entries {
+                if entry.project_id.as_deref() != Some(work_project_id) { continue; }
+                if entry.description.as_deref().unwrap_or("").trim().is_empty() {
+                    let day = date::format_date_local(&entry.time_interval.start, tz);
+                    let time = date::format_time_local(&entry.time_interval.start, tz);
+                    messages.push(format!("{day}  {time}  work entry has no description"));
+                }
+            }
+
+            // Check 5: pause entries must have no description.
+            for entry in &all_entries {
+                if entry.project_id.as_deref() != Some(pause_project_id) { continue; }
+                if !entry.description.as_deref().unwrap_or("").trim().is_empty() {
+                    let day = date::format_date_local(&entry.time_interval.start, tz);
+                    let time = date::format_time_local(&entry.time_interval.start, tz);
+                    messages.push(format!(
+                        "{day}  {time}  pause entry has unexpected description: '{}'",
+                        entry.description.as_deref().unwrap_or(""),
+                    ));
+                }
+            }
+
+            println!("Linting {period}");
+            if messages.is_empty() {
+                println!("✓ No issues found. ({} days checked)", work_by_day.len());
+            } else {
+                let sep = "─".repeat(60);
+                println!("{sep}");
+                for msg in &messages {
+                    println!("{msg}");
+                }
+                println!("{sep}");
+                println!("{} violation(s) found in {} days checked.", messages.len(), work_by_day.len());
+                std::process::exit(2);
+            }
         }
 
         Command::CreateDefaultEntries { day, start } => {
@@ -181,13 +330,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
             let mut total_secs: i64 = 0;
             for entry in &entries {
-                let secs = match (
-                    date::parse_iso_to_secs(&entry.time_interval.start),
-                    entry.time_interval.end.as_deref().and_then(date::parse_iso_to_secs),
-                ) {
-                    (Some(s), Some(e)) => e - s,
-                    _ => continue,
-                };
+                let Some(secs) = entry_duration(entry) else { continue };
                 total_secs += secs;
 
                 let date = date::format_date_local(&entry.time_interval.start, tz);
@@ -213,6 +356,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     Ok(())
+}
+
+fn entry_duration(entry: &clockify::types::TimeEntry) -> Option<i64> {
+    let s = date::parse_iso_to_secs(&entry.time_interval.start)?;
+    let e = date::parse_iso_to_secs(entry.time_interval.end.as_deref()?)?;
+    Some(e - s)
 }
 
 fn require_env(key: &str) -> Result<String, std::io::Error> {

@@ -38,4 +38,9 @@ pub enum Command {
         #[command(flatten)]
         period: MonthArgs,
     },
+    /// Lint time entries for a given month
+    Lint {
+        #[command(flatten)]
+        period: MonthArgs,
+    },
 }

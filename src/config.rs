@@ -23,6 +23,8 @@ pub struct General {
     pub timezone: String,
     pub work_project_id: Option<String>,
     pub pause_project_id: Option<String>,
+    #[serde(default = "default_minimum_work_hour_warning_threshold")]
+    pub minimum_work_hour_warning_threshold: u32,
 }
 
 impl Default for General {
@@ -31,8 +33,13 @@ impl Default for General {
             timezone: default_timezone(),
             work_project_id: None,
             pause_project_id: None,
+            minimum_work_hour_warning_threshold: default_minimum_work_hour_warning_threshold(),
         }
     }
+}
+
+fn default_minimum_work_hour_warning_threshold() -> u32 {
+    7
 }
 
 fn default_timezone() -> String {
