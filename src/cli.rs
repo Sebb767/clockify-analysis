@@ -49,7 +49,7 @@ pub enum Command {
         #[command(flatten)]
         period: MonthArgs,
     },
-    /// Manage time budgets
+    /// Report time budget planning and constraints
     TimeBudget {
         /// List all configured time budgets in descending chronological order
         #[arg(long)]

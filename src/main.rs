@@ -451,19 +451,26 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     .filter(|d| **d >= budget_start && **d <= budget_end)
                     .count() as u32;
 
-                // Remaining workdays from tomorrow to budget end, excluding time-off.
+                // Remaining workdays from tomorrow to budget end, excluding time-off and holidays.
                 let today = chrono::Utc::now().with_timezone(&tz).date_naive();
                 let remaining_start = (today + chrono::Duration::days(1)).max(budget_start);
-                let remaining_workdays: u32 = {
+                let (remaining_workdays, raw_remaining_weekdays, remaining_time_off_days, remaining_holiday_days) = {
                     let mut d = remaining_start;
-                    let mut count = 0u32;
+                    let (mut count, mut raw, mut off, mut hol) = (0u32, 0u32, 0u32, 0u32);
                     while d <= budget_end {
-                        if date::is_workday(d.year(), d.month(), d.day()) && !time_off.contains(&d) && !public_holidays.contains(&d) {
-                            count += 1;
+                        if date::is_workday(d.year(), d.month(), d.day()) {
+                            raw += 1;
+                            if time_off.contains(&d) {
+                                off += 1;
+                            } else if public_holidays.contains(&d) {
+                                hol += 1;
+                            } else {
+                                count += 1;
+                            }
                         }
                         d += chrono::Duration::days(1);
                     }
-                    count
+                    (count, raw, off, hol)
                 };
 
                 let remaining_secs = remaining_workdays as i64 * 8 * 3600;
@@ -477,22 +484,28 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let overflow_days = overflow_secs as f64 / (8.0 * 3600.0);
 
                 let sep = "─".repeat(52);
-                println!("Budget: {} – {}  ({} h)", fmt_month_year(&budget.start), fmt_month_year(&budget.end), budget.hours);
+                println!("Budget: {} – {}  ({}h)", fmt_month_year(&budget.start), fmt_month_year(&budget.end), budget.hours);
                 println!("{sep}");
                 let logged_days = total_secs as f64 / (8.0 * 3600.0);
-                println!("{:<16}{}  (~{:.1} workdays)", "Logged:", date::format_duration(total_secs), logged_days);
+                println!("{:<10}{}  (~{:.1} workdays)", "Logged:", date::format_duration(total_secs), logged_days);
                 if remaining_workdays == 0 {
-                    println!("{:<16}None", "Planned hours:");
+                    println!("{:<10}None", "Planned:");
                 } else {
-                    println!("{:<16}{} workdays", "Planned hours:", remaining_workdays);
+                    let detail = match (remaining_time_off_days, remaining_holiday_days) {
+                        (0, 0) => String::new(),
+                        (k, 0) => format!(" ({raw_remaining_weekdays} weekdays, minus {k} days off)"),
+                        (0, i) => format!(" ({raw_remaining_weekdays} weekdays, minus {i} public holidays)"),
+                        (k, i) => format!(" ({raw_remaining_weekdays} weekdays, minus {k} days off and {i} public holidays)"),
+                    };
+                    println!("{:<10}{} workdays{}", "Planned:", remaining_workdays, detail);
                 }
                 let time_off_str = if time_off_future == time_off_in_budget {
                     format!("{} workdays", time_off_in_budget)
                 } else {
                     format!("{} workdays ({} in the future :-)", time_off_in_budget, time_off_future)
                 };
-                println!("{:<16}{}", "Time off:", time_off_str);
-                println!("{:<16}{}  (~{:.1} workdays)", "Overflow:", date::format_duration(overflow_secs), overflow_days);
+                println!("{:<10}{}", "Time off:", time_off_str);
+                println!("{:<10}{}  (~{:.1} workdays)", "Overflow:", date::format_duration(overflow_secs), overflow_days);
             }
         }
 
