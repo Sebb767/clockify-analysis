@@ -168,7 +168,21 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
 
-            // Check 5: pause entries must have no description.
+            // Check 5: entries not assigned to work or pause project.
+            for entry in &all_entries {
+                let pid = entry.project_id.as_deref();
+                if pid != Some(work_project_id) && pid != Some(pause_project_id) {
+                    let day = date::format_date_local(&entry.time_interval.start, tz);
+                    let time = date::format_time_local(&entry.time_interval.start, tz);
+                    let desc = entry.description.as_deref().unwrap_or("(no description)");
+                    let project = pid.unwrap_or("(no project)");
+                    messages.push(format!(
+                        "{day}  {time}  entry '{desc}' is not assigned to work or pause project (project: {project})",
+                    ));
+                }
+            }
+
+            // Check 6: pause entries must have no description.
             for entry in &all_entries {
                 if entry.project_id.as_deref() != Some(pause_project_id) { continue; }
                 if !entry.description.as_deref().unwrap_or("").trim().is_empty() {
@@ -181,7 +195,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
 
-            // Check 6: workdays with no tracked time that are not marked as time-off.
+            // Check 7: workdays with no tracked time that are not marked as time-off.
             let time_off = cfg.time_off_dates()
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
             let today = chrono::Utc::now().with_timezone(&tz).date_naive();
@@ -196,7 +210,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
 
-            // Check 7: time logged on a non-workday or time-off day.
+            // Check 8: time logged on a non-workday or time-off day.
             for day_str in work_by_day.keys() {
                 if let Ok(date) = chrono::NaiveDate::parse_from_str(day_str, "%Y-%m-%d") {
                     if time_off.contains(&date) {
