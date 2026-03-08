@@ -2,8 +2,35 @@ use serde::Deserialize;
 
 #[derive(Deserialize)]
 pub struct Config {
+    #[serde(default)]
+    pub general: General,
     #[serde(rename = "default-tasks")]
-    pub default_tasks: DefaultTasks,
+    pub default_tasks: Option<DefaultTasks>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            general: General::default(),
+            default_tasks: None,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct General {
+    #[serde(default = "default_timezone")]
+    pub timezone: String,
+}
+
+impl Default for General {
+    fn default() -> Self {
+        Self { timezone: default_timezone() }
+    }
+}
+
+fn default_timezone() -> String {
+    "Europe/Berlin".to_string()
 }
 
 #[derive(Deserialize)]
@@ -18,8 +45,9 @@ pub struct DefaultEntry {
 }
 
 pub fn load() -> Result<Config, Box<dyn std::error::Error>> {
-    let raw = std::fs::read_to_string("config.toml")
-        .map_err(|_| "config.toml not found — create one next to the binary (see config.toml.example)")?;
-    let config = toml::from_str(&raw)?;
-    Ok(config)
+    match std::fs::read_to_string("config.toml") {
+        Ok(raw) => Ok(toml::from_str(&raw)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
+        Err(e) => Err(Box::new(e)),
+    }
 }

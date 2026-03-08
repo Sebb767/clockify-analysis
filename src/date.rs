@@ -1,3 +1,8 @@
+use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc, Weekday};
+use chrono_tz::Tz;
+
+// --- YearMonth ---------------------------------------------------------------
+
 /// A resolved (year, month) pair.
 pub struct YearMonth {
     pub year: i32,
@@ -9,12 +14,12 @@ impl YearMonth {
         MONTH_NAMES[(self.month - 1) as usize]
     }
 
-    /// ISO 8601 start of the month (UTC).
+    /// ISO 8601 UTC start of the month, used for API range queries.
     pub fn start_iso(&self) -> String {
         format!("{:04}-{:02}-01T00:00:00Z", self.year, self.month)
     }
 
-    /// ISO 8601 start of the next month (UTC), used as exclusive end bound.
+    /// ISO 8601 UTC start of the next month, used as exclusive end bound.
     pub fn end_iso(&self) -> String {
         let (y, m, _) = next_day(self.year, self.month, days_in_month(self.year, self.month));
         format!("{y:04}-{m:02}-01T00:00:00Z")
@@ -27,13 +32,11 @@ impl std::fmt::Display for YearMonth {
     }
 }
 
-/// Resolve optional month/year arguments into a concrete `YearMonth`.
+/// Resolve optional month/year CLI arguments into a concrete `YearMonth`.
 ///
-/// Rules:
 /// - No args → current month
-/// - `month = "last"` → last month
-/// - `month = <name>` → most recent past occurrence of that month
-///   (unless `year` is also given, in which case that exact year is used)
+/// - `"last"` → last month
+/// - month name → most recent past occurrence (or exact year if given)
 pub fn resolve(month: Option<&str>, year: Option<i32>) -> Result<YearMonth, String> {
     let (cur_year, cur_month) = current_year_month();
 
@@ -54,25 +57,27 @@ pub fn resolve(month: Option<&str>, year: Option<i32>) -> Result<YearMonth, Stri
     }
 }
 
-// --- public utilities --------------------------------------------------------
+// --- public date utilities ---------------------------------------------------
 
 /// Number of days in a given month.
 pub fn days_in_month(year: i32, month: u32) -> u32 {
-    match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 => if is_leap_year(year) { 29 } else { 28 },
-        _ => panic!("invalid month {month}"),
+    let first_of_next = if month == 12 {
+        NaiveDate::from_ymd_opt(year + 1, 1, 1)
+    } else {
+        NaiveDate::from_ymd_opt(year, month + 1, 1)
     }
+    .unwrap();
+    (first_of_next - Duration::days(1)).day()
 }
 
-/// Returns true if the given date falls on a workday (Mon–Fri).
+/// Returns true if the given date is a workday (Mon–Fri).
 pub fn is_workday(year: i32, month: u32, day: u32) -> bool {
-    (days_from_civil(year, month, day) + 3).rem_euclid(7) < 5
+    NaiveDate::from_ymd_opt(year, month, day)
+        .map(|d| !matches!(d.weekday(), Weekday::Sat | Weekday::Sun))
+        .unwrap_or(false)
 }
 
-/// Count workdays (Mon–Fri) from `start_day` to the end of the month, inclusive.
-/// Returns 0 if `start_day` exceeds the last day of the month.
+/// Count workdays (Mon–Fri) from `start_day` to end of month, inclusive.
 pub fn count_workdays_from(year: i32, month: u32, start_day: u32) -> u32 {
     let last = days_in_month(year, month);
     if start_day > last {
@@ -83,47 +88,26 @@ pub fn count_workdays_from(year: i32, month: u32, start_day: u32) -> u32 {
         .count() as u32
 }
 
-/// Returns the calendar date of the day after the given date.
+/// Returns the date of the day after the given date.
 pub fn next_day(year: i32, month: u32, day: u32) -> (i32, u32, u32) {
-    civil_from_days(days_from_civil(year, month, day) + 1)
+    let d = NaiveDate::from_ymd_opt(year, month, day).unwrap() + Duration::days(1);
+    (d.year(), d.month(), d.day())
 }
 
-/// Returns today's date as (year, month, day).
-pub fn current_date() -> (i32, u32, u32) {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs() as i64;
-    civil_from_days(secs / 86400)
-}
-
-/// Parse a day string into (year, month, day).
+/// Parse a day string into (year, month, day) in the given timezone.
 ///
-/// Accepts: `today` (default), `yesterday`, `tomorrow`, or a weekday name
-/// (e.g. `monday`, `mon`). Weekday names always resolve to the most recent
-/// past occurrence; giving the current day of the week yields 7 days ago.
-pub fn parse_day(s: &str) -> Result<(i32, u32, u32), String> {
-    let (cy, cm, cd) = current_date();
-    let today = days_from_civil(cy, cm, cd);
-    let today_dow = (today + 3).rem_euclid(7);
-
-    match s.to_lowercase().as_str() {
-        "today"     => Ok((cy, cm, cd)),
-        "tomorrow"  => Ok(civil_from_days(today + 1)),
-        "yesterday" => Ok(civil_from_days(today - 1)),
-        name => {
-            let target_dow = parse_day_name(name)
-                .ok_or_else(|| format!("Unknown day: '{s}'"))?;
-            let days_back = (today_dow - target_dow).rem_euclid(7);
-            let days_back = if days_back == 0 { 7 } else { days_back };
-            Ok(civil_from_days(today - days_back))
-        }
-    }
+/// Accepts: `today` (default), `yesterday`, `tomorrow`, or a weekday name.
+/// Weekday names always resolve to the most recent past occurrence;
+/// giving the current weekday yields 7 days ago.
+pub fn parse_day(s: &str, tz: Tz) -> Result<(i32, u32, u32), String> {
+    let today = Utc::now().with_timezone(&tz).date_naive();
+    parse_day_from(s, today)
 }
 
 /// Parse a time string in `h:mm` or `hh:mm` format into (hour, minute).
 pub fn parse_time(s: &str) -> Result<(u32, u32), String> {
-    let (h_str, m_str) = s.split_once(':')
+    let (h_str, m_str) = s
+        .split_once(':')
         .ok_or_else(|| format!("Invalid time '{s}', expected h:mm or hh:mm"))?;
     let h: u32 = h_str.parse().map_err(|_| format!("Invalid hour in '{s}'"))?;
     let m: u32 = m_str.parse().map_err(|_| format!("Invalid minute in '{s}'"))?;
@@ -133,18 +117,58 @@ pub fn parse_time(s: &str) -> Result<(u32, u32), String> {
     Ok((h, m))
 }
 
-/// Parse an ISO 8601 UTC datetime string (e.g. "2025-09-15T09:00:00Z") to
-/// seconds since the Unix epoch.
+// --- public timezone utilities -----------------------------------------------
+
+/// Convert a local date/time in the given timezone to a UTC ISO 8601 string.
+pub fn local_to_utc_iso(
+    year: i32, month: u32, day: u32,
+    h: u32, m: u32,
+    tz: Tz,
+) -> Result<String, String> {
+    let naive = NaiveDateTime::new(
+        NaiveDate::from_ymd_opt(year, month, day)
+            .ok_or_else(|| format!("Invalid date: {year:04}-{month:02}-{day:02}"))?,
+        NaiveTime::from_hms_opt(h, m, 0)
+            .ok_or_else(|| format!("Invalid time: {h:02}:{m:02}"))?,
+    );
+    tz.from_local_datetime(&naive)
+        .earliest()
+        .ok_or_else(|| {
+            format!("{year:04}-{month:02}-{day:02} {h:02}:{m:02} does not exist in {tz}")
+        })
+        .map(|dt| dt.with_timezone(&Utc).format("%Y-%m-%dT%H:%M:%SZ").to_string())
+}
+
+/// Format an ISO timestamp as a local date string (`YYYY-MM-DD`).
+pub fn format_date_local(iso: &str, tz: Tz) -> String {
+    chrono::DateTime::parse_from_rfc3339(iso)
+        .ok()
+        .map(|dt| dt.with_timezone(&tz).format("%Y-%m-%d").to_string())
+        .unwrap_or_else(|| iso[..10].to_string())
+}
+
+/// Format an ISO timestamp as a local time string (`HH:MM`).
+pub fn format_time_local(iso: &str, tz: Tz) -> String {
+    chrono::DateTime::parse_from_rfc3339(iso)
+        .ok()
+        .map(|dt| dt.with_timezone(&tz).format("%H:%M").to_string())
+        .unwrap_or_else(|| iso[11..16].to_string())
+}
+
+/// Extract the local day-of-month from an ISO timestamp.
+pub fn local_day_of_month(iso: &str, tz: Tz) -> Option<u32> {
+    chrono::DateTime::parse_from_rfc3339(iso)
+        .ok()
+        .map(|dt| dt.with_timezone(&tz).day())
+}
+
+// --- public time utilities ---------------------------------------------------
+
+/// Parse an ISO 8601 timestamp to seconds since the Unix epoch.
 pub fn parse_iso_to_secs(s: &str) -> Option<i64> {
-    if s.len() < 19 { return None; }
-    let year:  i32 = s[0..4].parse().ok()?;
-    let month: u32 = s[5..7].parse().ok()?;
-    let day:   u32 = s[8..10].parse().ok()?;
-    let hour:  i64 = s[11..13].parse().ok()?;
-    let min:   i64 = s[14..16].parse().ok()?;
-    let sec:   i64 = s[17..19].parse().ok()?;
-    let days = days_from_civil(year, month, day);
-    Some(days * 86400 + hour * 3600 + min * 60 + sec)
+    chrono::DateTime::parse_from_rfc3339(s)
+        .ok()
+        .map(|dt| dt.timestamp())
 }
 
 /// Format a duration in seconds as "Xh MMm".
@@ -156,40 +180,30 @@ pub fn format_duration(secs: i64) -> String {
 
 // --- private helpers ---------------------------------------------------------
 
-fn is_leap_year(year: i32) -> bool {
-    year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
-}
-
-/// Days since Unix epoch (1970-01-01) → civil date (year, month, day).
-/// Uses Howard Hinnant's algorithm: https://howardhinnant.github.io/date_algorithms.html
-fn civil_from_days(z: i64) -> (i32, u32, u32) {
-    let z = z + 719468;
-    let era = (if z >= 0 { z } else { z - 146096 }) / 146097;
-    let doe = (z - era * 146097) as u64;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    let y = yoe as i64 + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = if m <= 2 { y + 1 } else { y };
-    (y as i32, m as u32, d as u32)
-}
-
-/// Civil date (year, month, day) → days since Unix epoch (1970-01-01).
-/// Uses Howard Hinnant's algorithm.
-fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = (if y >= 0 { y } else { y - 399 }) / 400;
-    let yoe = (y - era * 400) as u64;
-    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) as u64 + 2) / 5 + d as u64 - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era as i64 * 146097 + doe as i64 - 719468
-}
-
 fn current_year_month() -> (i32, u32) {
-    let (y, m, _) = current_date();
-    (y, m)
+    let d = Utc::now().date_naive();
+    (d.year(), d.month())
+}
+
+fn prev_month(year: i32, month: u32) -> (i32, u32) {
+    if month == 1 { (year - 1, 12) } else { (year, month - 1) }
+}
+
+fn parse_day_from(s: &str, today: NaiveDate) -> Result<(i32, u32, u32), String> {
+    let date = match s.to_lowercase().as_str() {
+        "today"     => today,
+        "tomorrow"  => today + Duration::days(1),
+        "yesterday" => today - Duration::days(1),
+        name => {
+            let target_wd = parse_day_name(name)
+                .ok_or_else(|| format!("Unknown day: '{s}'"))?;
+            let today_wd = today.weekday().num_days_from_monday() as i64;
+            let days_back = (today_wd - target_wd).rem_euclid(7);
+            let days_back = if days_back == 0 { 7 } else { days_back };
+            today - Duration::days(days_back)
+        }
+    };
+    Ok((date.year(), date.month(), date.day()))
 }
 
 fn parse_day_name(s: &str) -> Option<i64> {
@@ -221,10 +235,6 @@ fn parse_month_name(s: &str) -> Option<u32> {
         "december"  | "dec" | "12" => Some(12),
         _ => None,
     }
-}
-
-fn prev_month(year: i32, month: u32) -> (i32, u32) {
-    if month == 1 { (year - 1, 12) } else { (year, month - 1) }
 }
 
 const MONTH_NAMES: [&str; 12] = [
@@ -294,15 +304,14 @@ mod tests {
 
     #[test]
     fn parse_iso_known_date() {
-        let t = parse_iso_to_secs("2025-09-01T09:30:00Z").unwrap();
-        assert_eq!(t, days_from_civil(2025, 9, 1) * 86400 + 9 * 3600 + 30 * 60);
-    }
-
-    #[test]
-    fn civil_roundtrip() {
-        for (y, m, d) in [(1970, 1, 1), (2025, 9, 1), (2026, 3, 9), (2000, 2, 29)] {
-            assert_eq!(civil_from_days(days_from_civil(y, m, d)), (y, m, d));
-        }
+        // 2025-09-01T09:30:00Z = days_since_epoch * 86400 + 9*3600 + 30*60
+        let expected = NaiveDate::from_ymd_opt(2025, 9, 1)
+            .unwrap()
+            .signed_duration_since(NaiveDate::from_ymd_opt(1970, 1, 1).unwrap())
+            .num_seconds()
+            + 9 * 3600
+            + 30 * 60;
+        assert_eq!(parse_iso_to_secs("2025-09-01T09:30:00Z"), Some(expected));
     }
 
     #[test]
@@ -347,16 +356,38 @@ mod tests {
 
     #[test]
     fn day_name_always_in_past() {
-        // Monday on a Monday (2026-03-09) → 7 days back = 2026-03-02
-        let (y, m, d) = parse_day("monday").unwrap();
-        assert_eq!((y, m, d), (2026, 3, 2));
+        // Fixed date: 2026-03-09 is a Monday
+        let monday = NaiveDate::from_ymd_opt(2026, 3, 9).unwrap();
+        assert_eq!(parse_day_from("monday", monday).unwrap(), (2026, 3, 2));
     }
 
     #[test]
     fn day_name_recent_past() {
-        // Friday on a Monday (2026-03-09) → 3 days back = 2026-03-06
-        let (y, m, d) = parse_day("friday").unwrap();
-        assert_eq!((y, m, d), (2026, 3, 6));
+        let monday = NaiveDate::from_ymd_opt(2026, 3, 9).unwrap();
+        assert_eq!(parse_day_from("friday", monday).unwrap(), (2026, 3, 6));
+    }
+
+    #[test]
+    fn local_to_utc_berlin_winter() {
+        // Berlin in winter is UTC+1; 09:00 local = 08:00 UTC
+        let tz: Tz = "Europe/Berlin".parse().unwrap();
+        let iso = local_to_utc_iso(2026, 1, 15, 9, 0, tz).unwrap();
+        assert_eq!(iso, "2026-01-15T08:00:00Z");
+    }
+
+    #[test]
+    fn local_to_utc_berlin_summer() {
+        // Berlin in summer is UTC+2; 09:00 local = 07:00 UTC
+        let tz: Tz = "Europe/Berlin".parse().unwrap();
+        let iso = local_to_utc_iso(2026, 7, 15, 9, 0, tz).unwrap();
+        assert_eq!(iso, "2026-07-15T07:00:00Z");
+    }
+
+    #[test]
+    fn format_date_local_converts_tz() {
+        let tz: Tz = "Europe/Berlin".parse().unwrap();
+        // 23:00 UTC on March 9 = 00:00 Berlin time on March 10 (UTC+1)
+        assert_eq!(format_date_local("2026-03-09T23:00:00Z", tz), "2026-03-10");
     }
 
     #[test]

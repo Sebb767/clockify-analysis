@@ -22,6 +22,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let client = ClockifyClient::new(api_key);
 
     let cli = Cli::parse();
+    let cfg = config::load()?;
+    let tz: chrono_tz::Tz = cfg.general.timezone.parse().map_err(|_| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("Unknown timezone '{}' in config.toml", cfg.general.timezone),
+        )
+    })?;
 
     match cli.command {
         Command::ShowProjects => {
@@ -34,53 +41,60 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 println!("{:<24}  {:<width$}", project.id, project.name, width = name_width);
             }
         }
+
         Command::ExportReport => {
             todo!("export-report")
         }
-        Command::CreateDefaultEntries { day, start } => {
-            let cfg = config::load()?;
 
-            let (year, month, day_n) = date::parse_day(&day)
+        Command::CreateDefaultEntries { day, start } => {
+            let tasks = cfg.default_tasks.ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "No [default-tasks] section found in config.toml",
+                )
+            })?;
+
+            let (year, month, day_n) = date::parse_day(&day, tz)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
 
             if !date::is_workday(year, month, day_n) {
-                eprintln!(
-                    "Error: {year:04}-{month:02}-{day_n:02} is not a workday (Mon–Fri)."
-                );
+                eprintln!("Error: {year:04}-{month:02}-{day_n:02} is not a workday (Mon–Fri).");
                 std::process::exit(1);
             }
 
             let (mut h, mut m) = date::parse_time(&start)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
 
-            // Build the list of new entry intervals.
+            // Build the list of new entry intervals (times are local, stored as UTC).
             let mut intervals: Vec<(String, String, String)> = Vec::new();
-            for entry in &cfg.default_tasks.entries {
-                let start_iso =
-                    format!("{year:04}-{month:02}-{day_n:02}T{h:02}:{m:02}:00Z");
+            for entry in &tasks.entries {
+                let start_iso = date::local_to_utc_iso(year, month, day_n, h, m, tz)
+                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+
                 let total_min = h * 60 + m + entry.minutes;
                 let end_h = total_min / 60;
                 let end_m = total_min % 60;
                 if end_h >= 24 {
-                    eprintln!(
-                        "Error: entry '{}' would extend past midnight.",
-                        entry.description
-                    );
+                    eprintln!("Error: entry '{}' would extend past midnight.", entry.description);
                     std::process::exit(1);
                 }
-                let end_iso =
-                    format!("{year:04}-{month:02}-{day_n:02}T{end_h:02}:{end_m:02}:00Z");
+
+                let end_iso = date::local_to_utc_iso(year, month, day_n, end_h, end_m, tz)
+                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+
                 intervals.push((start_iso, end_iso, entry.description.clone()));
                 h = end_h;
                 m = end_m;
             }
 
-            // Fetch all existing entries for the day (any project).
+            // Fetch all existing entries for the local day.
             let project_id = require_env("WORK_PROJECT_ID")?;
             let user = api::get_user(&client).await?;
-            let day_start = format!("{year:04}-{month:02}-{day_n:02}T00:00:00Z");
+            let day_start = date::local_to_utc_iso(year, month, day_n, 0, 0, tz)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
             let (ny, nm, nd) = date::next_day(year, month, day_n);
-            let day_end = format!("{ny:04}-{nm:02}-{nd:02}T00:00:00Z");
+            let day_end = date::local_to_utc_iso(ny, nm, nd, 0, 0, tz)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
             let existing = api::get_time_entries(
                 &client,
                 &user.default_workspace,
@@ -101,14 +115,15 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     if let (Some(es), Some(ee)) = (es, ee) {
                         if ns < ee && ne > es {
                             eprintln!(
-                                "Error: '{}' ({}) overlaps with existing entry '{}' ({}–{}).",
+                                "Error: '{}' ({}–{}) overlaps with existing entry '{}' ({}–{}).",
                                 desc,
-                                &new_start[11..16],
+                                date::format_time_local(new_start, tz),
+                                date::format_time_local(new_end, tz),
                                 ex.description.as_deref().unwrap_or("(no description)"),
-                                &ex.time_interval.start[11..16],
+                                date::format_time_local(&ex.time_interval.start, tz),
                                 ex.time_interval.end.as_deref()
-                                    .map(|s| &s[11..16])
-                                    .unwrap_or("?"),
+                                    .map(|s| date::format_time_local(s, tz))
+                                    .unwrap_or_else(|| "?".into()),
                             );
                             std::process::exit(1);
                         }
@@ -126,9 +141,15 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     billable: false,
                 };
                 api::create_time_entry(&client, &user.default_workspace, &entry).await?;
-                println!("Created: {} ({}–{})", desc, &start_iso[11..16], &end_iso[11..16]);
+                println!(
+                    "Created: {} ({}–{})",
+                    desc,
+                    date::format_time_local(start_iso, tz),
+                    date::format_time_local(end_iso, tz),
+                );
             }
         }
+
         Command::Summary { period } => {
             let period = date::resolve(period.month.as_deref(), period.year)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
@@ -159,14 +180,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 };
                 total_secs += secs;
 
-                let date = &entry.time_interval.start[..10];
+                let date = date::format_date_local(&entry.time_interval.start, tz);
                 let desc = entry.description.as_deref().unwrap_or("-");
                 println!("{date}  {desc:<32}  {}", date::format_duration(secs));
             }
 
             let last_worked_day = entries
                 .iter()
-                .filter_map(|e| e.time_interval.start[8..10].parse::<u32>().ok())
+                .filter_map(|e| date::local_day_of_month(&e.time_interval.start, tz))
                 .max()
                 .unwrap_or(0);
 

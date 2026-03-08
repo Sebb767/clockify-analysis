@@ -1,3 +1,6 @@
+[general]
+timezone = "Europe/Berlin"
+
 [default-tasks]
 entries = [
     { description = "Daily standup", minutes = 15 },
