@@ -12,7 +12,7 @@ Avoid new dependencies, if possible, and if it is the best way, ask and point ou
 
 ## Project
 
-Rust CLI tool for analyzing Clockify time-tracking data. Currently in early development (Rust edition 2024, no dependencies yet).
+Rust CLI tool for analyzing Clockify time-tracking data.
 
 ## Commands
 
