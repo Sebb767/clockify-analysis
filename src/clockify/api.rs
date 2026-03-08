@@ -1,3 +1,5 @@
+use serde::Serialize;
+
 use super::{
     client::ClockifyClient,
     types::{NewTimeEntry, Project, TimeEntry, User, Workspace},
@@ -78,6 +80,67 @@ pub async fn get_time_entries(
     }
 
     Ok(all_entries)
+}
+
+#[derive(Serialize)]
+struct ReportBody<'a> {
+    #[serde(rename = "dateRangeStart")]
+    date_range_start: &'a str,
+    #[serde(rename = "dateRangeEnd")]
+    date_range_end: &'a str,
+    #[serde(rename = "exportType")]
+    export_type: &'a str,
+    #[serde(rename = "summaryFilter")]
+    summary_filter: SummaryFilter<'a>,
+    users: IdFilter<'a>,
+    projects: IdFilter<'a>,
+    #[serde(rename = "amountShown")]
+    amount_shown: &'a str,
+}
+
+#[derive(Serialize)]
+struct SummaryFilter<'a> {
+    groups: &'a [&'a str],
+    #[serde(rename = "sortColumn")]
+    sort_column: &'a str,
+    #[serde(rename = "summaryChartType")]
+    summary_chart_type: &'a str,
+}
+
+#[derive(Serialize)]
+struct IdFilter<'a> {
+    ids: &'a [&'a str],
+    contains: &'a str,
+    status: &'a str,
+}
+
+pub async fn create_report_pdf(
+    client: &ClockifyClient,
+    workspace_id: &str,
+    user_id: &str,
+    project_id: &str,
+    start: &str,
+    end: &str,
+) -> Result<Vec<u8>> {
+    let body = ReportBody {
+        date_range_start: start,
+        date_range_end: end,
+        export_type: "PDF",
+        summary_filter: SummaryFilter {
+            groups: &["PROJECT", "TIMEENTRY"],
+            sort_column: "GROUP",
+            summary_chart_type: "BILLABILITY",
+        },
+        users: IdFilter { ids: &[user_id], contains: "CONTAINS", status: "ACTIVE_WITH_PENDING" },
+        projects: IdFilter { ids: &[project_id], contains: "CONTAINS", status: "ACTIVE" },
+        amount_shown: "HIDE_AMOUNT",
+    };
+    let bytes = client
+        .post_reports(&format!("/workspaces/{workspace_id}/reports/summary"), &body)
+        .await?
+        .bytes()
+        .await?;
+    Ok(bytes.to_vec())
 }
 
 pub async fn create_time_entry(

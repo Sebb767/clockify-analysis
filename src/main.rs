@@ -45,8 +45,37 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
 
-        Command::ExportReport => {
-            todo!("export-report")
+        Command::CreateReport { period, output } => {
+            let period = date::resolve(period.month.as_deref(), period.year)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+            let project_id = cfg.general.work_project_id.as_deref().ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "'work_project_id' is not set in [general] section of config.toml",
+                )
+            })?;
+            let user = api::get_user(&client).await?;
+
+            let last_day = date::days_in_month(period.year, period.month);
+            let end = format!(
+                "{:04}-{:02}-{:02}T23:59:59.000Z",
+                period.year, period.month, last_day
+            );
+
+            let pdf = api::create_report_pdf(
+                &client,
+                &user.default_workspace,
+                &user.id,
+                project_id,
+                &period.start_iso(),
+                &end,
+            )
+            .await?;
+
+            let output_path =
+                output.unwrap_or_else(|| format!("Report {:02}-{}.pdf", period.month, period.year));
+            std::fs::write(&output_path, &pdf)?;
+            println!("Report saved to {output_path}");
         }
 
         Command::Lint { period } => {

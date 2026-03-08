@@ -21,8 +21,14 @@ pub struct MonthArgs {
 pub enum Command {
     /// List all projects in the workspace
     ShowProjects,
-    /// Export a time report for a project
-    ExportReport,
+    /// Generate a PDF report for a given month
+    CreateReport {
+        #[command(flatten)]
+        period: MonthArgs,
+        /// Output file path (default: "Report {month}-{year}.pdf")
+        #[arg(long)]
+        output: Option<String>,
+    },
     /// Create default time entries for a given day
     CreateDefaultEntries {
         /// Day: today (default), yesterday, tomorrow, or a weekday name.
