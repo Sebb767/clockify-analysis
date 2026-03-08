@@ -17,6 +17,17 @@ minutes = 15
 description = "Routinetätigkeit - Review der offenen PRs"
 minutes = 30
 
+# Time budget dates are inclusive
+[[time-budget]]
+start = "1-2025"
+end = "3-2025"
+hours = 160
+
+[[time-budget]]
+start = "4-2025"
+end = "6-2025"
+hours = 120
+
 [time-off]
 2025 = [
     "24.2.",

@@ -11,6 +11,8 @@ pub struct Config {
     pub default_tasks: Option<DefaultTasks>,
     #[serde(rename = "time-off", default)]
     pub time_off: BTreeMap<String, Vec<String>>,
+    #[serde(rename = "time-budget", default)]
+    pub time_budget: Vec<TimeBudget>,
 }
 
 impl Default for Config {
@@ -19,6 +21,7 @@ impl Default for Config {
             general: General::default(),
             default_tasks: None,
             time_off: BTreeMap::new(),
+            time_budget: Vec::new(),
         }
     }
 }
@@ -64,6 +67,15 @@ fn default_timezone() -> String {
 
 fn default_minimum_work_hour_warning_threshold() -> u32 {
     7
+}
+
+#[derive(Deserialize)]
+pub struct TimeBudget {
+    /// Start month in "M-YYYY" format, e.g. "1-2025"
+    pub start: String,
+    /// End month in "M-YYYY" format, e.g. "3-2025"
+    pub end: String,
+    pub hours: u32,
 }
 
 #[derive(Deserialize)]

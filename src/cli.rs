@@ -49,4 +49,13 @@ pub enum Command {
         #[command(flatten)]
         period: MonthArgs,
     },
+    /// Manage time budgets
+    TimeBudget {
+        /// List all configured time budgets in descending chronological order
+        #[arg(long)]
+        list: bool,
+        /// Budget to inspect: 'current' (default), 'prev'/'previous', or a numeric ID from --list
+        #[arg(long)]
+        id: Option<String>,
+    },
 }

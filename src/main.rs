@@ -374,6 +374,126 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
 
+        Command::TimeBudget { list, id } => {
+            let mut budgets: Vec<&config::TimeBudget> = cfg.time_budget.iter().collect();
+            budgets.sort_by(|a, b| {
+                parse_month_year(&b.start).cmp(&parse_month_year(&a.start))
+            });
+
+            if list {
+                for (i, budget) in budgets.iter().enumerate() {
+                    println!("{}. {} – {}  {} h",
+                        i + 1,
+                        fmt_month_year(&budget.start),
+                        fmt_month_year(&budget.end),
+                        budget.hours);
+                }
+            } else {
+                let idx: usize = match id.as_deref().unwrap_or("current") {
+                    "current" => 0,
+                    "prev" | "previous" => 1,
+                    s => {
+                        let n: usize = s.parse().map_err(|_| std::io::Error::new(
+                            std::io::ErrorKind::InvalidInput,
+                            format!("Invalid --id value: '{s}'"),
+                        ))?;
+                        if n == 0 {
+                            return Err(Box::new(std::io::Error::new(
+                                std::io::ErrorKind::InvalidInput, "ID must be >= 1",
+                            )));
+                        }
+                        n - 1
+                    }
+                };
+                let budget = budgets.get(idx).copied().ok_or_else(|| std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    format!("No budget at position {}", idx + 1),
+                ))?;
+
+                let (start_year, start_month) = parse_month_year(&budget.start).ok_or_else(|| {
+                    std::io::Error::new(std::io::ErrorKind::InvalidInput, "Invalid budget start")
+                })?;
+                let (end_year, end_month) = parse_month_year(&budget.end).ok_or_else(|| {
+                    std::io::Error::new(std::io::ErrorKind::InvalidInput, "Invalid budget end")
+                })?;
+
+                let budget_start = chrono::NaiveDate::from_ymd_opt(start_year, start_month, 1)
+                    .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "Invalid budget start date"))?;
+                let last_day = date::days_in_month(end_year, end_month);
+                let budget_end = chrono::NaiveDate::from_ymd_opt(end_year, end_month, last_day)
+                    .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "Invalid budget end date"))?;
+
+                let start_iso = format!("{:04}-{:02}-01T00:00:00Z", start_year, start_month);
+                let end_iso = format!("{:04}-{:02}-{:02}T23:59:59Z", end_year, end_month, last_day);
+
+                let project_id = cfg.general.work_project_id.as_deref().ok_or_else(|| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::NotFound,
+                        "'work_project_id' is not set in [general] section of config.toml",
+                    )
+                })?.to_string();
+
+                let time_off = cfg.time_off_dates()
+                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+
+                let user = api::get_user(&client).await?;
+                let entries = api::get_time_entries(
+                    &client, &user.default_workspace, &user.id,
+                    Some(&project_id), Some(&start_iso), Some(&end_iso),
+                ).await?;
+
+                let total_secs: i64 = entries.iter().filter_map(|e| entry_duration(e)).sum();
+
+                // All time-off days within the budget period.
+                let time_off_in_budget = time_off.iter()
+                    .filter(|d| **d >= budget_start && **d <= budget_end)
+                    .count() as u32;
+
+                // Remaining workdays from tomorrow to budget end, excluding time-off.
+                let today = chrono::Utc::now().with_timezone(&tz).date_naive();
+                let remaining_start = (today + chrono::Duration::days(1)).max(budget_start);
+                let remaining_workdays: u32 = {
+                    let mut d = remaining_start;
+                    let mut count = 0u32;
+                    while d <= budget_end {
+                        if date::is_workday(d.year(), d.month(), d.day()) && !time_off.contains(&d) {
+                            count += 1;
+                        }
+                        d += chrono::Duration::days(1);
+                    }
+                    count
+                };
+
+                let remaining_secs = remaining_workdays as i64 * 8 * 3600;
+                let budget_secs = budget.hours as i64 * 3600;
+
+                let time_off_future = time_off.iter()
+                    .filter(|d| **d > today && **d >= budget_start && **d <= budget_end)
+                    .count() as u32;
+
+                let overflow_secs = (total_secs + remaining_secs - budget_secs).max(0);
+                let overflow_days = overflow_secs as f64 / (8.0 * 3600.0);
+
+                let sep = "─".repeat(52);
+                println!("Budget: {} – {}  ({} h)", fmt_month_year(&budget.start), fmt_month_year(&budget.end), budget.hours);
+                println!("{sep}");
+                let logged_days = total_secs as f64 / (8.0 * 3600.0);
+                println!("{:<16}{}  (~{:.1} workdays)", "Logged:", date::format_duration(total_secs), logged_days);
+                if remaining_workdays == 0 {
+                    println!("{:<16}None", "Planned hours:");
+                } else {
+                    println!("{:<16}{} workdays", "Planned hours:", remaining_workdays);
+                }
+                let time_off_str = if time_off_future == time_off_in_budget {
+                    format!("{} workdays", time_off_in_budget)
+                } else {
+                    format!("{} workdays ({} in the future :-)", time_off_in_budget, time_off_future)
+                };
+                println!("{:<16}{}", "Time off:", time_off_str);
+                println!("{:<16}{}  (~{:.1} workdays)", "Overflow:", date::format_duration(overflow_secs), overflow_days);
+            }
+        }
+
         Command::Summary { period } => {
             let period = date::resolve(period.month.as_deref(), period.year)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
@@ -441,6 +561,21 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     Ok(())
+}
+
+/// Parses "M-YYYY" into (year, month).
+fn parse_month_year(s: &str) -> Option<(i32, u32)> {
+    let (m, y) = s.split_once('-')?;
+    Some((y.parse().ok()?, m.parse().ok()?))
+}
+
+fn fmt_month_year(s: &str) -> String {
+    parse_month_year(s)
+        .and_then(|(year, month)| {
+            let date = chrono::NaiveDate::from_ymd_opt(year, month, 1)?;
+            Some(date.format("%B %Y").to_string())
+        })
+        .unwrap_or_else(|| s.to_string())
 }
 
 fn entry_duration(entry: &clockify::types::TimeEntry) -> Option<i64> {
