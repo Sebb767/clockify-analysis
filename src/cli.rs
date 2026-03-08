@@ -25,9 +25,13 @@ pub enum Command {
     ExportReport,
     /// Create default time entries for a given day
     CreateDefaultEntries {
-        /// Day to create entries for (e.g. today, yesterday, 2024-01-15)
-        #[arg(long)]
+        /// Day: today (default), yesterday, tomorrow, or a weekday name.
+        /// Weekday names always resolve to the most recent past occurrence.
+        #[arg(long, default_value = "today")]
         day: String,
+        /// Start time in h:mm or hh:mm format (default: 9:00)
+        #[arg(long, default_value = "9:00")]
+        start: String,
     },
     /// Show a summary of hours worked for a given month
     Summary {

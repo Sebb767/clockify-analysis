@@ -1,0 +1,5 @@
+[default-tasks]
+entries = [
+    { description = "Daily standup", minutes = 15 },
+    { description = "Deep work",     minutes = 420 },
+]
