@@ -65,7 +65,7 @@ pub async fn get_time_entries(
             .get("X-Last-Page")
             .and_then(|v| v.to_str().ok())
             .map(|v| v == "true")
-            .unwrap_or(true);
+            .unwrap_or(false);
 
         let entries = response.json::<Vec<TimeEntry>>().await?;
         let done = entries.is_empty() || is_last;
