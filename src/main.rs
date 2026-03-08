@@ -74,8 +74,20 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 println!("{date}  {desc:<32}  {}", date::format_duration(secs));
             }
 
+            let last_worked_day = entries
+                .iter()
+                .filter_map(|e| e.time_interval.start[8..10].parse::<u32>().ok())
+                .max()
+                .unwrap_or(0);
+
+            let remaining_workdays =
+                date::count_workdays_from(period.year, period.month, last_worked_day + 1);
+            let remaining_secs = remaining_workdays as i64 * 8 * 3600;
+
             println!("{sep}");
-            println!("Total: {:<10}  ({} entries)", date::format_duration(total_secs), entries.len());
+            println!("Worked:    {:<10}  ({} entries)", date::format_duration(total_secs), entries.len());
+            println!("Remaining: {:<10}  ({remaining_workdays} workdays × 8h)", date::format_duration(remaining_secs));
+            println!("Estimated: {}", date::format_duration(total_secs + remaining_secs));
         }
     }
 

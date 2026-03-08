@@ -42,7 +42,10 @@ pub fn resolve(month: Option<&str>, year: Option<i32>) -> Result<YearMonth, Stri
     let (cur_year, cur_month) = current_year_month();
 
     match month {
-        None | Some("last") => {
+        None => {
+            Ok(YearMonth { year: cur_year, month: cur_month })
+        }
+        Some("last") => {
             let (y, m) = prev_month(cur_year, cur_month);
             Ok(YearMonth { year: y, month: m })
         }
@@ -60,6 +63,28 @@ pub fn resolve(month: Option<&str>, year: Option<i32>) -> Result<YearMonth, Stri
 }
 
 // --- public utilities --------------------------------------------------------
+
+/// Number of days in a given month.
+pub fn days_in_month(year: i32, month: u32) -> u32 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => if is_leap_year(year) { 29 } else { 28 },
+        _ => panic!("invalid month {month}"),
+    }
+}
+
+/// Count workdays (Mon–Fri) from `start_day` to the end of the month, inclusive.
+/// Returns 0 if `start_day` exceeds the last day of the month.
+pub fn count_workdays_from(year: i32, month: u32, start_day: u32) -> u32 {
+    let last = days_in_month(year, month);
+    if start_day > last {
+        return 0;
+    }
+    (start_day..=last)
+        .filter(|&d| is_workday(days_from_civil(year, month, d)))
+        .count() as u32
+}
 
 /// Parse an ISO 8601 UTC datetime string (e.g. "2025-09-15T09:00:00Z") to
 /// seconds since the Unix epoch.
@@ -83,6 +108,16 @@ pub fn format_duration(secs: i64) -> String {
 }
 
 // --- helpers -----------------------------------------------------------------
+
+fn is_leap_year(year: i32) -> bool {
+    year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+}
+
+/// Returns true if the given day (by its days-since-epoch value) is Mon–Fri.
+/// 1970-01-01 was a Thursday → offset 3 puts Monday at 0.
+fn is_workday(days_since_epoch: i64) -> bool {
+    (days_since_epoch + 3).rem_euclid(7) < 5
+}
 
 /// Days since Unix epoch (1970-01-01) for a given civil date.
 /// Uses Howard Hinnant's algorithm: https://howardhinnant.github.io/date_algorithms.html
@@ -208,6 +243,33 @@ mod tests {
         // 2025-09-01T09:30:00Z
         let t = parse_iso_to_secs("2025-09-01T09:30:00Z").unwrap();
         assert_eq!(t, days_from_civil(2025, 9, 1) * 86400 + 9 * 3600 + 30 * 60);
+    }
+
+    #[test]
+    fn workday_detection() {
+        // 2026-03-09 is a Monday
+        assert!(is_workday(days_from_civil(2026, 3, 9)));
+        // 2026-03-13 is a Friday
+        assert!(is_workday(days_from_civil(2026, 3, 13)));
+        // 2026-03-14 is a Saturday
+        assert!(!is_workday(days_from_civil(2026, 3, 14)));
+        // 2026-03-15 is a Sunday
+        assert!(!is_workday(days_from_civil(2026, 3, 15)));
+    }
+
+    #[test]
+    fn count_workdays_rest_of_month() {
+        // March 2026: starting from day 10 (Tuesday) through day 31
+        // Week of 9–13: Mon already done if start=10, so Tue–Fri = 4
+        // Weeks 16–20, 23–27, 30–31 (Mon only has 30,31 → Mon+Tue) ...
+        // Just verify the no-entries case (start_day=1) for a known month.
+        // January 2026: 1st is Thursday → 22 workdays total
+        assert_eq!(count_workdays_from(2026, 1, 1), 22);
+    }
+
+    #[test]
+    fn count_workdays_past_end_returns_zero() {
+        assert_eq!(count_workdays_from(2026, 1, 32), 0);
     }
 
     #[test]
