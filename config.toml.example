@@ -1,11 +1,19 @@
 [general]
 timezone = "Europe/Berlin"
-work_project_id = "your_project_id_here"
+
+# Days with less than those hours tracked will generate a warning
 minimum_work_hour_warning_threshold = 7
-pause_project_id = "your_pause_project_id_here"  # optional
+
+# Find those via 'show-projects' once an api key is configured
+work_project_id = "your_project_id_here"
+pause_project_id = "your_pause_project_id_here"
 
 [default-tasks]
-entries = [
-    { description = "Daily standup", minutes = 15 },
-    { description = "Deep work",     minutes = 420 },
-]
+[[default-tasks.entries]]
+description = "Routinetätigkeit - Team-Postfachbearbeitung"
+minutes = 15
+
+[[default-tasks.entries]]
+description = "Routinetätigkeit - Review der offenen PRs"
+minutes = 30
+
