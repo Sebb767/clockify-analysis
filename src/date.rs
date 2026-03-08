@@ -77,17 +77,6 @@ pub fn is_workday(year: i32, month: u32, day: u32) -> bool {
         .unwrap_or(false)
 }
 
-/// Count workdays (Mon–Fri) from `start_day` to end of month, inclusive.
-pub fn count_workdays_from(year: i32, month: u32, start_day: u32) -> u32 {
-    let last = days_in_month(year, month);
-    if start_day > last {
-        return 0;
-    }
-    (start_day..=last)
-        .filter(|&d| is_workday(year, month, d))
-        .count() as u32
-}
-
 /// Returns the date of the day after the given date.
 pub fn next_day(year: i32, month: u32, day: u32) -> (i32, u32, u32) {
     let d = NaiveDate::from_ymd_opt(year, month, day).unwrap() + Duration::days(1);
@@ -327,17 +316,6 @@ mod tests {
         assert!(is_workday(2026, 3, 13));  // Friday
         assert!(!is_workday(2026, 3, 14)); // Saturday
         assert!(!is_workday(2026, 3, 15)); // Sunday
-    }
-
-    #[test]
-    fn count_workdays_rest_of_month() {
-        // January 2026: 1st is Thursday → 22 workdays total
-        assert_eq!(count_workdays_from(2026, 1, 1), 22);
-    }
-
-    #[test]
-    fn count_workdays_past_end_returns_zero() {
-        assert_eq!(count_workdays_from(2026, 1, 32), 0);
     }
 
     #[test]

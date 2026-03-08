@@ -12,6 +12,7 @@ pub async fn get_user(client: &ClockifyClient) -> Result<User> {
     Ok(user)
 }
 
+#[allow(dead_code)]
 pub async fn get_workspaces(client: &ClockifyClient) -> Result<Vec<Workspace>> {
     let workspaces = client
         .get("/workspaces")
