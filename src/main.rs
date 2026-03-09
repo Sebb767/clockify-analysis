@@ -480,7 +480,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     .filter(|d| **d > today && **d >= budget_start && **d <= budget_end)
                     .count() as u32;
 
-                let overflow_secs = (total_secs + remaining_secs - budget_secs).max(0);
+                let overflow_secs = total_secs + remaining_secs - budget_secs;
                 let overflow_days = overflow_secs as f64 / (8.0 * 3600.0);
 
                 let sep = "─".repeat(52);

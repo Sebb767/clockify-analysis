@@ -162,9 +162,11 @@ pub fn parse_iso_to_secs(s: &str) -> Option<i64> {
 
 /// Format a duration in seconds as "Xh MMm".
 pub fn format_duration(secs: i64) -> String {
+    let sign = if secs < 0 { "-" } else { "" };
+    let secs = secs.unsigned_abs();
     let h = secs / 3600;
     let m = (secs % 3600) / 60;
-    format!("{}h {:02}m", h, m)
+    format!("{sign}{}h {:02}m", h, m)
 }
 
 // --- private helpers ---------------------------------------------------------
@@ -370,9 +372,11 @@ mod tests {
 
     #[test]
     fn format_duration_examples() {
-        assert_eq!(format_duration(3600),       "1h 00m");
-        assert_eq!(format_duration(5400),       "1h 30m");
-        assert_eq!(format_duration(8 * 3600),   "8h 00m");
-        assert_eq!(format_duration(153 * 3600), "153h 00m");
+        assert_eq!(format_duration(3600),        "1h 00m");
+        assert_eq!(format_duration(5400),        "1h 30m");
+        assert_eq!(format_duration(8 * 3600),    "8h 00m");
+        assert_eq!(format_duration(153 * 3600),  "153h 00m");
+        assert_eq!(format_duration(-3600),       "-1h 00m");
+        assert_eq!(format_duration(-5400),       "-1h 30m");
     }
 }
