@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashSet};
 use chrono::NaiveDate;
 use serde::Deserialize;
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 pub struct Config {
     #[serde(default)]
     pub general: General,
@@ -15,16 +15,6 @@ pub struct Config {
     pub time_budget: Vec<TimeBudget>,
 }
 
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            general: General::default(),
-            default_tasks: None,
-            time_off: BTreeMap::new(),
-            time_budget: Vec::new(),
-        }
-    }
-}
 
 impl Config {
     /// Returns all time-off dates across all configured years as a flat set.

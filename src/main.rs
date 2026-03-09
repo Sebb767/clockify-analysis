@@ -157,22 +157,22 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     let a_end = a.time_interval.end.as_deref().and_then(date::parse_iso_to_secs);
                     let b_start = date::parse_iso_to_secs(&b.time_interval.start);
 
-                    if let (Some(a_end), Some(b_start)) = (a_end, b_start) {
-                        if b_start < a_end {
-                            messages.push(format!(
-                                "{day}  overlap: '{}' ({}–{}) and '{}' ({}–{})",
-                                a.description.as_deref().unwrap_or("(no description)"),
-                                date::format_time_local(&a.time_interval.start, tz),
-                                a.time_interval.end.as_deref()
-                                    .map(|s| date::format_time_local(s, tz))
-                                    .unwrap_or_else(|| "?".into()),
-                                b.description.as_deref().unwrap_or("(no description)"),
-                                date::format_time_local(&b.time_interval.start, tz),
-                                b.time_interval.end.as_deref()
-                                    .map(|s| date::format_time_local(s, tz))
-                                    .unwrap_or_else(|| "?".into()),
-                            ));
-                        }
+                    if let (Some(a_end), Some(b_start)) = (a_end, b_start)
+                        && b_start < a_end
+                    {
+                        messages.push(format!(
+                            "{day}  overlap: '{}' ({}–{}) and '{}' ({}–{})",
+                            a.description.as_deref().unwrap_or("(no description)"),
+                            date::format_time_local(&a.time_interval.start, tz),
+                            a.time_interval.end.as_deref()
+                                .map(|s| date::format_time_local(s, tz))
+                                .unwrap_or_else(|| "?".into()),
+                            b.description.as_deref().unwrap_or("(no description)"),
+                            date::format_time_local(&b.time_interval.start, tz),
+                            b.time_interval.end.as_deref()
+                                .map(|s| date::format_time_local(s, tz))
+                                .unwrap_or_else(|| "?".into()),
+                        ));
                     }
                 }
             }
@@ -338,21 +338,21 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 for ex in &existing {
                     let es = date::parse_iso_to_secs(&ex.time_interval.start);
                     let ee = ex.time_interval.end.as_deref().and_then(date::parse_iso_to_secs);
-                    if let (Some(es), Some(ee)) = (es, ee) {
-                        if ns < ee && ne > es {
-                            eprintln!(
-                                "Error: '{}' ({}–{}) overlaps with existing entry '{}' ({}–{}).",
-                                desc,
-                                date::format_time_local(new_start, tz),
-                                date::format_time_local(new_end, tz),
-                                ex.description.as_deref().unwrap_or("(no description)"),
-                                date::format_time_local(&ex.time_interval.start, tz),
-                                ex.time_interval.end.as_deref()
-                                    .map(|s| date::format_time_local(s, tz))
-                                    .unwrap_or_else(|| "?".into()),
-                            );
-                            std::process::exit(1);
-                        }
+                    if let (Some(es), Some(ee)) = (es, ee)
+                        && ns < ee && ne > es
+                    {
+                        eprintln!(
+                            "Error: '{}' ({}–{}) overlaps with existing entry '{}' ({}–{}).",
+                            desc,
+                            date::format_time_local(new_start, tz),
+                            date::format_time_local(new_end, tz),
+                            ex.description.as_deref().unwrap_or("(no description)"),
+                            date::format_time_local(&ex.time_interval.start, tz),
+                            ex.time_interval.end.as_deref()
+                                .map(|s| date::format_time_local(s, tz))
+                                .unwrap_or_else(|| "?".into()),
+                        );
+                        std::process::exit(1);
                     }
                 }
             }
@@ -444,7 +444,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     Some(&project_id), Some(&start_iso), Some(&end_iso),
                 ).await?;
 
-                let total_secs: i64 = entries.iter().filter_map(|e| entry_duration(e)).sum();
+                let total_secs: i64 = entries.iter().filter_map(entry_duration).sum();
 
                 // All time-off days within the budget period.
                 let time_off_in_budget = time_off.iter()
