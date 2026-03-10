@@ -11,6 +11,21 @@ CLI tool for analyzing Clockify time-tracking data. Generates reports, checks ho
 cargo build --release
 ```
 
+## Shell completion
+
+Completion scripts are in the `completions/` directory.
+
+**Bash** — source it in your `~/.bashrc`, or drop it into `/etc/bash_completion.d/`:
+```bash
+source completions/clockify.bash
+```
+
+**Zsh** — place `completions/_clockify` in a directory on your `$fpath`, then rebuild the completion cache:
+```zsh
+cp completions/_clockify /usr/local/share/zsh/site-functions/
+autoload -Uz compinit && compinit
+```
+
 ## Commands
 
 ### `show-projects`
