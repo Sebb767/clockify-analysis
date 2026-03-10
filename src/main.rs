@@ -391,9 +391,28 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         budget.hours);
                 }
             } else {
+                let today = chrono::Utc::now().with_timezone(&tz).date_naive();
                 let idx: usize = match id.as_deref().unwrap_or("current") {
-                    "current" => 0,
+                    "current" => budgets.iter().position(|b| {
+                        let Some((sy, sm)) = parse_month_year(&b.start) else { return false };
+                        let Some((ey, em)) = parse_month_year(&b.end) else { return false };
+                        let Some(start) = chrono::NaiveDate::from_ymd_opt(sy, sm, 1) else { return false };
+                        let last = date::days_in_month(ey, em);
+                        let Some(end) = chrono::NaiveDate::from_ymd_opt(ey, em, last) else { return false };
+                        today >= start && today <= end
+                    }).unwrap_or(0),
                     "prev" | "previous" => 1,
+                    "next" => {
+                        // budgets is sorted descending, so rposition finds the nearest future start
+                        budgets.iter().rposition(|b| {
+                            let Some((sy, sm)) = parse_month_year(&b.start) else { return false };
+                            let Some(start) = chrono::NaiveDate::from_ymd_opt(sy, sm, 1) else { return false };
+                            start > today
+                        }).unwrap_or_else(|| {
+                            eprintln!("Error: no time budget defined for the future.");
+                            std::process::exit(1);
+                        })
+                    },
                     s => {
                         let n: usize = s.parse().map_err(|_| std::io::Error::new(
                             std::io::ErrorKind::InvalidInput,
@@ -452,7 +471,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     .count() as u32;
 
                 // Remaining workdays from tomorrow to budget end, excluding time-off and holidays.
-                let today = chrono::Utc::now().with_timezone(&tz).date_naive();
                 let remaining_start = (today + chrono::Duration::days(1)).max(budget_start);
                 let (remaining_workdays, raw_remaining_weekdays, remaining_time_off_days, remaining_holiday_days) = {
                     let mut d = remaining_start;

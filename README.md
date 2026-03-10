@@ -76,7 +76,7 @@ clockify time-budget [--id <id>] [--list]
 ```
 
 - `--list` — lists all configured budgets in descending chronological order with numeric IDs.
-- `--id` — which budget to inspect: `current` (default, most recent), `prev`/`previous`, or a numeric ID from `--list`.
+- `--id` — which budget to inspect: `current` (default, the one containing today, or the most recent), `prev`/`previous`, `next` (nearest budget starting in the future), or a numeric ID from `--list`.
 
 The report shows logged hours, remaining planned workdays (broken down by days off and public holidays), time-off days, and overflow (hours over budget).
 
