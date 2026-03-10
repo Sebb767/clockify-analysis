@@ -129,13 +129,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             // Check 1: pause time per day.
             for (day, &work_secs) in &work_by_day {
                 let pause_secs = pause_by_day.get(day).copied().unwrap_or(0);
-                let required_secs = if work_secs > 9 * 3600 { 60 * 60 } else { 30 * 60 };
+                let required_secs = if work_secs > 9 * 3600 { 60 * 60 } else if work_secs > 5 * 3600 { 30 * 60 } else { 0 };
 
                 if pause_secs < required_secs {
                     let reason = if work_secs > 9 * 3600 {
                         "worked > 9h — need ≥ 60 min pause"
                     } else {
-                        "need ≥ 30 min pause"
+                        "worked > 5h — need ≥ 30 min pause"
                     };
                     messages.push(format!(
                         "{day}  work: {:<10}  pause: {:<10}  {}",
