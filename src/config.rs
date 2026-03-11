@@ -153,9 +153,26 @@ fn parse_holiday_lines(text: &str) -> Result<HashSet<NaiveDate>, String> {
 }
 
 pub fn load() -> Result<Config, Box<dyn std::error::Error>> {
-    match std::fs::read_to_string("config.toml") {
-        Ok(raw) => Ok(toml::from_str(&raw)?),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
-        Err(e) => Err(Box::new(e)),
+    let local = std::path::Path::new("config.toml");
+    let global = std::env::var_os("HOME")
+        .map(|h| std::path::PathBuf::from(h).join(".config/clockify-analysis/config.toml"));
+
+    let local_exists = local.exists();
+    let global_exists = global.as_deref().is_some_and(|p| p.exists());
+
+    if local_exists {
+        if global_exists {
+            eprintln!("Warning: local config.toml found — global config will be ignored.");
+        }
+        return Ok(toml::from_str(&std::fs::read_to_string(local)?)?);
     }
+
+    if let Some(ref path) = global {
+        if global_exists {
+            return Ok(toml::from_str(&std::fs::read_to_string(path)?)?);
+        }
+    }
+
+    eprintln!("Warning: no config.toml found. You can create one with the 'create-config' command.");
+    Ok(Config::default())
 }

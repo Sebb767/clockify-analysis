@@ -12,6 +12,12 @@ use clockify::{api, client::ClockifyClient};
 
 #[tokio::main]
 async fn main() {
+    // Load global config-dir .env first so local .env takes priority over it.
+    if let Some(home) = std::env::var_os("HOME") {
+        let global_env = std::path::PathBuf::from(home)
+            .join(".config/clockify-analysis/env");
+        dotenvy::from_path(global_env).ok();
+    }
     dotenvy::dotenv().ok();
 
     if let Err(e) = run().await {
