@@ -9,6 +9,7 @@ _clockify() {
 
     local -a subcommands=(
         'show-projects:List all projects in the workspace'
+        'create-config:Create the config directory and place default config files there'
         'create-report:Generate a PDF report for a given month'
         'create-default-entries:Create default time entries for a given day'
         'summary:Show a summary of hours worked for a given month'
@@ -28,7 +29,7 @@ _clockify() {
             ;;
         args)
             case ${words[1]} in
-                show-projects)
+                show-projects|create-config)
                     _arguments \
                         '(-h --help)'{-h,--help}'[Show help]'
                     ;;

@@ -167,10 +167,10 @@ pub fn load() -> Result<Config, Box<dyn std::error::Error>> {
         return Ok(toml::from_str(&std::fs::read_to_string(local)?)?);
     }
 
-    if let Some(ref path) = global {
-        if global_exists {
-            return Ok(toml::from_str(&std::fs::read_to_string(path)?)?);
-        }
+    if let Some(ref path) = global
+        && global_exists
+    {
+        return Ok(toml::from_str(&std::fs::read_to_string(path)?)?);
     }
 
     eprintln!("Warning: no config.toml found. You can create one with the 'create-config' command.");

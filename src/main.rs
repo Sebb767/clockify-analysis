@@ -26,11 +26,41 @@ async fn main() {
     }
 }
 
+const CONFIG_EXAMPLE: &str = include_str!("../config.toml.example");
+const ENV_EXAMPLE: &str = include_str!("../.env.example");
+
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let cli = Cli::parse();
+
+    if let Command::CreateConfig = cli.command {
+        let home = std::env::var_os("HOME")
+            .ok_or("$HOME is not set")?;
+        let config_dir = std::path::PathBuf::from(home).join(".config/clockify-analysis");
+        std::fs::create_dir_all(&config_dir)?;
+
+        let config_path = config_dir.join("config.toml");
+        if config_path.exists() {
+            eprintln!("Warning: {} already exists, skipping.", config_path.display());
+        } else {
+            std::fs::write(&config_path, CONFIG_EXAMPLE)?;
+        }
+
+        let env_path = config_dir.join("env");
+        if env_path.exists() {
+            eprintln!("Warning: {} already exists, skipping.", env_path.display());
+        } else {
+            std::fs::write(&env_path, ENV_EXAMPLE)?;
+        }
+
+        println!("New config created in {}", config_dir.display());
+        println!("Remember to insert a Clockify API key, run the `show-projects` command and update the config.toml :-)");
+        println!("Clockify API keys can be created here: https://app.clockify.me/manage-api-keys");
+        return Ok(());
+    }
+
     let api_key = require_env("CLOCKIFY_API_KEY")?;
     let client = ClockifyClient::new(api_key);
 
-    let cli = Cli::parse();
     let cfg = config::load()?;
     let public_holidays = config::load_public_holidays(cfg.general.public_holiday_file.as_deref())
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
@@ -597,6 +627,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 println!("Estimated: {}", date::format_duration(total_secs + remaining_secs));
             }
         }
+
+        Command::CreateConfig => unreachable!(),
     }
 
     Ok(())
