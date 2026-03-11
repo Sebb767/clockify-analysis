@@ -400,7 +400,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     end: end_iso.clone(),
                     project_id: project_id.clone(),
                     description: Some(desc.clone()),
-                    billable: false,
+                    billable: true,
                 };
                 api::create_time_entry(&client, &user.default_workspace, &entry).await?;
                 println!(
