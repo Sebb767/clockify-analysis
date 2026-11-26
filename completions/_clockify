@@ -18,6 +18,7 @@ _clockify() {
     )
 
     _arguments -C \
+        '--no-cache[Ignore cached data]' \
         '(-h --help)'{-h,--help}'[Show help]' \
         '(-V --version)'{-V,--version}'[Show version]' \
         '1:subcommand:->subcommand' \
@@ -31,6 +32,7 @@ _clockify() {
             case ${words[1]} in
                 show-projects|create-config)
                     _arguments \
+                        '--no-cache[Ignore cached data]' \
                         '(-h --help)'{-h,--help}'[Show help]'
                     ;;
                 create-report)
@@ -38,24 +40,28 @@ _clockify() {
                         "--month[Month name or 'last']:month:$months" \
                         '--year[Year (e.g. 2025)]:year:' \
                         '--output[Output file path]:file:_files' \
+                        '--no-cache[Ignore cached data]' \
                         '(-h --help)'{-h,--help}'[Show help]'
                     ;;
                 create-default-entries)
                     _arguments \
                         "--day[Day to create entries for]:day:$days" \
                         '--start[Start time in h\:mm format]:time:' \
+                        '--no-cache[Ignore cached data]' \
                         '(-h --help)'{-h,--help}'[Show help]'
                     ;;
                 summary|lint)
                     _arguments \
                         "--month[Month name or 'last']:month:$months" \
                         '--year[Year (e.g. 2025)]:year:' \
+                        '--no-cache[Ignore cached data]' \
                         '(-h --help)'{-h,--help}'[Show help]'
                     ;;
                 time-budget)
                     _arguments \
                         '--list[List all configured time budgets]' \
                         "--id[Budget to inspect]:id:(current prev previous next)" \
+                        '--no-cache[Ignore cached data]' \
                         '(-h --help)'{-h,--help}'[Show help]'
                     ;;
             esac

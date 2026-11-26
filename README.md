@@ -118,3 +118,18 @@ The report shows logged hours, remaining planned workdays (broken down by days o
 ## Configuration
 
 See `config.toml.example` for all available options.
+
+## Caching & rate limits
+
+Clockify's Free plan allows only 30 API requests per hour, so API responses are cached in `$XDG_CACHE_HOME/clockify-analysis/` (default `~/.cache/clockify-analysis/`), separately per API key (keyed by a hash, the key itself is not stored):
+
+| Data                               | Cached for |
+|------------------------------------|------------|
+| User (ID, default workspace)       | 1 week     |
+| Time entries older than 14 days (frozen) | 1 day |
+| Time entries 2–14 days old         | 15 minutes |
+| Time entries of the last 2 days    | never      |
+
+Uncached parts of a range are fetched in a single request range. Each command prints to stderr whether data came from the cache or the API. Creating entries clears the cached time entries.
+
+Pass `--no-cache` to any command to ignore the cache (fresh results are still stored). On hitting the rate limit, the app retries briefly, or stops with Clockify's message if the hourly limit is reached.

@@ -1,3 +1,4 @@
+mod cache;
 mod cli;
 mod clockify;
 mod config;
@@ -59,7 +60,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let api_key = require_env("CLOCKIFY_API_KEY")?;
-    let client = ClockifyClient::new(api_key);
+    let client = ClockifyClient::new(api_key, !cli.no_cache);
 
     let cfg = config::load()?;
     let public_holidays = config::load_public_holidays(cfg.general.public_holiday_file.as_deref())

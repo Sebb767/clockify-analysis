@@ -29,7 +29,7 @@ _clockify() {
 
     if [[ -z "$subcommand" ]]; then
         case "$cur" in
-            -*) COMPREPLY=($(compgen -W "--help --version" -- "$cur")) ;;
+            -*) COMPREPLY=($(compgen -W "--no-cache --help --version" -- "$cur")) ;;
             *)  COMPREPLY=($(compgen -W "$subcommands" -- "$cur")) ;;
         esac
         return
@@ -37,34 +37,34 @@ _clockify() {
 
     case "$subcommand" in
         show-projects|create-config)
-            COMPREPLY=($(compgen -W "--help" -- "$cur"))
+            COMPREPLY=($(compgen -W "--no-cache --help" -- "$cur"))
             ;;
         create-report)
             case "$prev" in
                 --month)  COMPREPLY=($(compgen -W "$months" -- "$cur")) ;;
                 --year)   COMPREPLY=() ;;
                 --output) COMPREPLY=($(compgen -f -- "$cur")) ;;
-                *)        COMPREPLY=($(compgen -W "--month --year --output --help" -- "$cur")) ;;
+                *)        COMPREPLY=($(compgen -W "--month --year --output --no-cache --help" -- "$cur")) ;;
             esac
             ;;
         create-default-entries)
             case "$prev" in
                 --day)   COMPREPLY=($(compgen -W "$days" -- "$cur")) ;;
                 --start) COMPREPLY=() ;;
-                *)       COMPREPLY=($(compgen -W "--day --start --help" -- "$cur")) ;;
+                *)       COMPREPLY=($(compgen -W "--day --start --no-cache --help" -- "$cur")) ;;
             esac
             ;;
         summary|lint)
             case "$prev" in
                 --month) COMPREPLY=($(compgen -W "$months" -- "$cur")) ;;
                 --year)  COMPREPLY=() ;;
-                *)       COMPREPLY=($(compgen -W "--month --year --help" -- "$cur")) ;;
+                *)       COMPREPLY=($(compgen -W "--month --year --no-cache --help" -- "$cur")) ;;
             esac
             ;;
         time-budget)
             case "$prev" in
                 --id) COMPREPLY=($(compgen -W "current prev previous next" -- "$cur")) ;;
-                *)    COMPREPLY=($(compgen -W "--list --id --help" -- "$cur")) ;;
+                *)    COMPREPLY=($(compgen -W "--list --id --no-cache --help" -- "$cur")) ;;
             esac
             ;;
     esac

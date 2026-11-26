@@ -3,6 +3,9 @@ use clap::{Args, Parser, Subcommand};
 #[derive(Parser)]
 #[command(name = "clockify", about = "Clockify time-tracking CLI")]
 pub struct Cli {
+    /// Ignore cached data and fetch everything from the API (refreshes the cache)
+    #[arg(long, global = true)]
+    pub no_cache: bool,
     #[command(subcommand)]
     pub command: Command,
 }
