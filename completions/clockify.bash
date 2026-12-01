@@ -11,7 +11,7 @@ _clockify() {
         cword=$COMP_CWORD
     }
 
-    local subcommands="show-projects create-report create-default-entries create-config summary lint time-budget"
+    local subcommands="show-projects create-report create-default-entries create-config summary lint time-budget mirror-kimai"
     local months="January February March April May June July August September October November December last"
     local days="today yesterday tomorrow monday tuesday wednesday thursday friday"
 
@@ -20,7 +20,7 @@ _clockify() {
     local i
     for ((i = 1; i < cword; i++)); do
         case "${words[i]}" in
-            show-projects|create-report|create-default-entries|create-config|summary|lint|time-budget)
+            show-projects|create-report|create-default-entries|create-config|summary|lint|time-budget|mirror-kimai)
                 subcommand="${words[i]}"
                 break
                 ;;
@@ -59,6 +59,13 @@ _clockify() {
                 --month) COMPREPLY=($(compgen -W "$months" -- "$cur")) ;;
                 --year)  COMPREPLY=() ;;
                 *)       COMPREPLY=($(compgen -W "--month --year --no-cache --help" -- "$cur")) ;;
+            esac
+            ;;
+        mirror-kimai)
+            case "$prev" in
+                --month) COMPREPLY=($(compgen -W "$months" -- "$cur")) ;;
+                --year)  COMPREPLY=() ;;
+                *)       COMPREPLY=($(compgen -W "--month --year --dry-run --no-cache --help" -- "$cur")) ;;
             esac
             ;;
         time-budget)
