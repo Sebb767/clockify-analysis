@@ -87,6 +87,7 @@ Downloads a PDF report for a given month from Clockify.
 clockify create-report [--month <month>] [--year <year>] [--output <path>]
 ```
 
+- `--month` — defaults to last month.
 - `--output` — output file path. Defaults to `Report MM-YYYY.pdf`.
 
 ---
@@ -122,6 +123,7 @@ Mirrors a month's work-project entries from Clockify to Kimai v2. Clockify is au
 clockify mirror-kimai [--month <month>] [--year <year>] [--dry-run]
 ```
 
+- `--month` — defaults to last month.
 - `--dry-run` — only print the planned changes (`-` delete, `+` create).
 
 Requires a `[kimai]` section in `config.toml` and `KIMAI_API_TOKEN` in the env file. Notes:
