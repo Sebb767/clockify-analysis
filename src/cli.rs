@@ -12,7 +12,8 @@ pub struct Cli {
 
 #[derive(Args)]
 pub struct MonthArgs {
-    /// Month name (e.g. January, Sep) or 'last' for last month. Defaults to current month.
+    /// Month name (e.g. January, Sep) or 'last' for last month. Defaults to current month
+    /// (last month for create-report and mirror-kimai).
     #[arg(long)]
     pub month: Option<String>,
     /// Year (e.g. 2025). Defaults to the most recent past occurrence of the given month.

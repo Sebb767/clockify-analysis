@@ -87,7 +87,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         Command::CreateReport { period, output } => {
-            let period = date::resolve(period.month.as_deref(), period.year)
+            let period = date::resolve(Some(period.month.as_deref().unwrap_or("last")), period.year)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
             let project_id = cfg.general.work_project_id.as_deref().ok_or_else(|| {
                 std::io::Error::new(
@@ -632,7 +632,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         Command::MirrorKimai { period, dry_run } => {
-            let period = date::resolve(period.month.as_deref(), period.year)
+            let period = date::resolve(Some(period.month.as_deref().unwrap_or("last")), period.year)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
             let work_project_id = cfg.general.work_project_id.as_deref().ok_or_else(|| {
                 std::io::Error::new(
