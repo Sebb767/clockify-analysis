@@ -3,6 +3,8 @@ mod cli;
 mod clockify;
 mod config;
 mod date;
+mod kimai;
+mod mirror;
 
 use std::collections::BTreeMap;
 use chrono::Datelike;
@@ -627,6 +629,25 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 println!("Remaining: {:<10}  ({remaining_workdays} workdays × 8h)", date::format_duration(remaining_secs));
                 println!("Estimated: {}", date::format_duration(total_secs + remaining_secs));
             }
+        }
+
+        Command::MirrorKimai { period, dry_run } => {
+            let period = date::resolve(period.month.as_deref(), period.year)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+            let work_project_id = cfg.general.work_project_id.as_deref().ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "'work_project_id' is not set in [general] section of config.toml",
+                )
+            })?;
+            let kimai_cfg = cfg.kimai.as_ref().ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "No [kimai] section found in config.toml",
+                )
+            })?;
+            let kimai = kimai::client::KimaiClient::new(&kimai_cfg.url, require_env("KIMAI_API_TOKEN")?);
+            mirror::run(&client, &kimai, kimai_cfg, work_project_id, &period, tz, dry_run).await?;
         }
 
         Command::CreateConfig => unreachable!(),

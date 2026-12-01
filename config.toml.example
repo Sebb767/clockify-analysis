@@ -11,6 +11,14 @@ pause_project_id = "your_pause_project_id_here"
 # Override the embedded public holiday list (format: "YYYY-MM-DD Name" per line)
 # public_holiday_file = "/path/to/holidays.txt"
 
+# Target for 'mirror-kimai' (work project entries only). The API token goes into
+# the env file as KIMAI_API_TOKEN. The Kimai user's timezone must match 'timezone'.
+# [kimai]
+# url = "https://kimai.example.com"
+# project_id = 1
+# activity_id = 1
+# user_id = 1          # optional, defaults to the token's own user
+
 [default-tasks]
 [[default-tasks.entries]]
 description = "Routinetätigkeit - Team-Postfachbearbeitung"

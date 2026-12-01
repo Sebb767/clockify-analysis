@@ -52,6 +52,14 @@ pub enum Command {
         #[command(flatten)]
         period: MonthArgs,
     },
+    /// Mirror a month's work entries to Kimai (Clockify is authoritative)
+    MirrorKimai {
+        #[command(flatten)]
+        period: MonthArgs,
+        /// Only show the planned changes
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Create the config directory and place default config files there
     CreateConfig,
     /// Report time budget planning and constraints

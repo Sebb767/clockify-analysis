@@ -15,6 +15,7 @@ _clockify() {
         'summary:Show a summary of hours worked for a given month'
         'lint:Lint time entries for a given month'
         'time-budget:Report time budget planning and constraints'
+        'mirror-kimai:Mirror a month of work entries to Kimai'
     )
 
     _arguments -C \
@@ -54,6 +55,14 @@ _clockify() {
                     _arguments \
                         "--month[Month name or 'last']:month:$months" \
                         '--year[Year (e.g. 2025)]:year:' \
+                        '--no-cache[Ignore cached data]' \
+                        '(-h --help)'{-h,--help}'[Show help]'
+                    ;;
+                mirror-kimai)
+                    _arguments \
+                        "--month[Month name or 'last']:month:$months" \
+                        '--year[Year (e.g. 2025)]:year:' \
+                        '--dry-run[Only show the planned changes]' \
                         '--no-cache[Ignore cached data]' \
                         '(-h --help)'{-h,--help}'[Show help]'
                     ;;

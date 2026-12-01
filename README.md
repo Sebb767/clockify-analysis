@@ -115,6 +115,24 @@ clockify time-budget [--id <id>] [--list]
 
 The report shows logged hours, remaining planned workdays (broken down by days off and public holidays), time-off days, and overflow (hours under or over budget).
 
+### `mirror-kimai`
+Mirrors a month's work-project entries from Clockify to Kimai v2. Clockify is authoritative: Kimai timesheets of the configured user and project in that month are compared by begin, end, description and activity. Identical ones are kept, all others are deleted, and missing ones are created.
+
+```
+clockify mirror-kimai [--month <month>] [--year <year>] [--dry-run]
+```
+
+- `--dry-run` — only print the planned changes (`-` delete, `+` create).
+
+Requires a `[kimai]` section in `config.toml` and `KIMAI_API_TOKEN` in the env file. Notes:
+- Times are rounded to the nearest minute.
+- If an exported (locked) Kimai timesheet would have to be deleted, nothing is changed.
+- Kimai interprets times in its user's timezone, which must match `timezone` in `config.toml`. Each created timesheet is verified; on a mismatch (wrong timezone or Kimai rounding rules) it is removed again and the run stops.
+- Running Clockify entries are skipped.
+- Use `--no-cache` to make sure the latest Clockify data is mirrored.
+
+---
+
 ## Configuration
 
 See `config.toml.example` for all available options.

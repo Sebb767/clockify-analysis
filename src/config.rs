@@ -13,6 +13,17 @@ pub struct Config {
     pub time_off: BTreeMap<String, Vec<String>>,
     #[serde(rename = "time-budget", default)]
     pub time_budget: Vec<TimeBudget>,
+    pub kimai: Option<Kimai>,
+}
+
+#[derive(Deserialize)]
+pub struct Kimai {
+    /// Instance URL, e.g. "https://kimai.example.com"
+    pub url: String,
+    pub project_id: u64,
+    pub activity_id: u64,
+    /// Kimai user to mirror to; defaults to the API token's own user.
+    pub user_id: Option<u64>,
 }
 
 
