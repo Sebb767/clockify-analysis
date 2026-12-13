@@ -146,33 +146,32 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
         client, &user.default_workspace, &user.id, None, Some(&day_start), Some(&day_end),
     )
     .await?;
-    print_day(&mut entries, &created.id, tz);
+    print_day(&mut entries, &created.id, cfg.general.work_project_id.as_deref(), tz);
     Ok(())
 }
 
-/// Lists all entries of the day (the one with `highlight_id` in bold) and the billable total.
-fn print_day(entries: &mut [TimeEntry], highlight_id: &str, tz: Tz) {
+/// Lists all entries of the day (the one with `highlight_id` in bold) and the work total.
+fn print_day(entries: &mut [TimeEntry], highlight_id: &str, work_project_id: Option<&str>, tz: Tz) {
     entries.sort_by_key(|e| date::parse_iso_to_secs(&e.time_interval.start).unwrap_or(0));
     let bold = std::io::stdout().is_terminal();
 
     println!();
-    let mut billable_secs = 0;
+    let mut work_secs = 0;
     for e in entries.iter() {
         let start = date::parse_iso_to_secs(&e.time_interval.start);
         let end = e.time_interval.end.as_deref().and_then(date::parse_iso_to_secs);
         let secs = start.zip(end).map(|(s, e)| e - s);
-        if e.billable == Some(true) {
-            billable_secs += secs.unwrap_or(0);
+        if work_project_id.is_some() && e.project_id.as_deref() == work_project_id {
+            work_secs += secs.unwrap_or(0);
         }
         let line = format!(
-            "{}–{}  {:<9}  {}{}",
+            "{}–{}  {:<9}  {}",
             date::format_time_local(&e.time_interval.start, tz),
             e.time_interval.end.as_deref()
                 .map(|s| date::format_time_local(s, tz))
                 .unwrap_or_else(|| "now".into()),
             secs.map(date::format_duration).unwrap_or_else(|| "running".into()),
             e.description.as_deref().filter(|d| !d.is_empty()).unwrap_or("(no description)"),
-            if e.billable == Some(true) { "" } else { "  (not billable)" },
         );
         if bold && e.id == highlight_id {
             println!("\x1b[1m{line}\x1b[0m");
@@ -180,7 +179,7 @@ fn print_day(entries: &mut [TimeEntry], highlight_id: &str, tz: Tz) {
             println!("{line}");
         }
     }
-    println!("Billable: {}", date::format_duration(billable_secs));
+    println!("Work: {}", date::format_duration(work_secs));
 }
 
 /// Checks the creation restrictions (except overlaps); returns all violations.

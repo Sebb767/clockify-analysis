@@ -367,7 +367,6 @@ mod tests {
                 end: None,
                 duration: None,
             },
-            billable: None,
         }
     }
 
