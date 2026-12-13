@@ -37,6 +37,8 @@ pub struct TimeEntry {
     pub project_id: Option<String>,
     #[serde(rename = "timeInterval")]
     pub time_interval: TimeInterval,
+    #[serde(default)]
+    pub billable: Option<bool>,
 }
 
 /// Used to create a new time entry.
