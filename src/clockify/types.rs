@@ -37,6 +37,9 @@ pub struct TimeEntry {
     pub project_id: Option<String>,
     #[serde(rename = "timeInterval")]
     pub time_interval: TimeInterval,
+    /// Required on purpose: cached entries written before this field existed fail to
+    /// deserialize and are therefore refetched.
+    pub billable: bool,
 }
 
 /// Used to create a new time entry.
