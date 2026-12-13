@@ -311,6 +311,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             println!("Linting {period}");
+            let work_total: i64 = work_by_day.values().sum();
+            println!("Work hours: {}", date::format_duration(work_total));
             if messages.is_empty() {
                 println!("✓ No issues found. ({} days checked)", work_by_day.len());
             } else {
