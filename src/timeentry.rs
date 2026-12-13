@@ -1,0 +1,197 @@
+//! Creation of a single time entry (work or break) with validation.
+
+use chrono::{DateTime, Timelike};
+use chrono_tz::Tz;
+
+use crate::{
+    clockify::{api, client::ClockifyClient, types::NewTimeEntry},
+    config::Config,
+    date,
+};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+const EARLIEST_START_MIN: u32 = 6 * 60;
+const LATEST_END_MIN: u32 = 21 * 60;
+const MAX_DURATION_MIN: u32 = 120;
+const DURATION_STEP_MIN: u32 = 30;
+
+pub struct Options {
+    pub day: String,
+    pub time: Option<String>,
+    pub start: String,
+    pub is_break: bool,
+    pub description: Option<String>,
+    pub force: bool,
+}
+
+pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -> Result<()> {
+    let (year, month, day_n) = date::parse_day(&opts.day, tz)?;
+    let duration = match &opts.time {
+        Some(t) => date::parse_duration_minutes(t)?,
+        None if opts.is_break => 30,
+        None => 120,
+    };
+    let description = opts.description.as_deref().unwrap_or("").trim().to_string();
+
+    let project_key = if opts.is_break { "pause_project_id" } else { "work_project_id" };
+    let project_id = if opts.is_break {
+        cfg.general.pause_project_id.as_deref()
+    } else {
+        cfg.general.work_project_id.as_deref()
+    }
+    .ok_or_else(|| format!("'{project_key}' is not set in [general] section of config.toml"))?
+    .to_string();
+
+    // Fetch all existing entries for the local day.
+    let user = api::get_user(client).await?;
+    let day_start = date::local_to_utc_iso(year, month, day_n, 0, 0, tz)?;
+    let (ny, nm, nd) = date::next_day(year, month, day_n);
+    let day_end = date::local_to_utc_iso(ny, nm, nd, 0, 0, tz)?;
+    let existing = api::get_time_entries(
+        client, &user.default_workspace, &user.id, None, Some(&day_start), Some(&day_end),
+    )
+    .await?;
+
+    // Resolve the start time as minutes since local midnight.
+    let start_min = if opts.start.eq_ignore_ascii_case("next") {
+        let last_end = existing
+            .iter()
+            .filter_map(|e| e.time_interval.end.as_deref())
+            .filter_map(|s| DateTime::parse_from_rfc3339(s).ok())
+            .max()
+            .ok_or_else(|| {
+                format!(
+                    "No entries on {year:04}-{month:02}-{day_n:02} to append to, use --start HH:MM"
+                )
+            })?
+            .with_timezone(&tz);
+        if last_end.date_naive() != chrono::NaiveDate::from_ymd_opt(year, month, day_n).unwrap() {
+            return Err("The last entry of the day ends past midnight".into());
+        }
+        last_end.hour() * 60 + last_end.minute()
+    } else {
+        let (h, m) = date::parse_time(&opts.start)?;
+        h * 60 + m
+    };
+
+    let end_min = start_min + duration;
+    if end_min > 24 * 60 {
+        return Err("Entry would extend past midnight".into());
+    }
+
+    let start_iso = date::local_to_utc_iso(year, month, day_n, start_min / 60, start_min % 60, tz)?;
+    let end_iso = if end_min == 24 * 60 {
+        day_end.clone()
+    } else {
+        date::local_to_utc_iso(year, month, day_n, end_min / 60, end_min % 60, tz)?
+    };
+
+    let mut violations = validate(start_min, duration, opts.is_break, &description);
+    if !date::is_workday(year, month, day_n) {
+        violations.push(format!("{year:04}-{month:02}-{day_n:02} is not a workday (Mon–Fri)"));
+    }
+
+    // Overlap check against existing entries.
+    let ns = date::parse_iso_to_secs(&start_iso).unwrap();
+    let ne = date::parse_iso_to_secs(&end_iso).unwrap();
+    for ex in &existing {
+        let es = date::parse_iso_to_secs(&ex.time_interval.start);
+        let ee = ex.time_interval.end.as_deref().and_then(date::parse_iso_to_secs);
+        if let (Some(es), Some(ee)) = (es, ee)
+            && ns < ee
+            && ne > es
+        {
+            violations.push(format!(
+                "overlaps with existing entry '{}' ({}–{})",
+                ex.description.as_deref().unwrap_or("(no description)"),
+                date::format_time_local(&ex.time_interval.start, tz),
+                ex.time_interval.end.as_deref()
+                    .map(|s| date::format_time_local(s, tz))
+                    .unwrap_or_else(|| "?".into()),
+            ));
+        }
+    }
+
+    if !violations.is_empty() {
+        let label = if opts.force { "Warning" } else { "Error" };
+        for v in &violations {
+            eprintln!("{label}: {v}");
+        }
+        if !opts.force {
+            return Err("Entry not created (use --force to ignore restrictions)".into());
+        }
+    }
+
+    let entry = NewTimeEntry {
+        start: start_iso.clone(),
+        end: end_iso.clone(),
+        project_id,
+        description: (!description.is_empty()).then(|| description.clone()),
+        billable: !opts.is_break,
+    };
+    api::create_time_entry(client, &user.default_workspace, &entry).await?;
+    println!(
+        "Created {}: {} {year:04}-{month:02}-{day_n:02} ({}–{})",
+        if opts.is_break { "break" } else { "entry" },
+        if description.is_empty() { "(no description)" } else { &description },
+        date::format_time_local(&start_iso, tz),
+        date::format_time_local(&end_iso, tz),
+    );
+    Ok(())
+}
+
+/// Checks the creation restrictions (except overlaps); returns all violations.
+fn validate(start_min: u32, duration: u32, is_break: bool, description: &str) -> Vec<String> {
+    let fmt = |min: u32| format!("{:02}:{:02}", min / 60, min % 60);
+    let mut v = Vec::new();
+    if !duration.is_multiple_of(DURATION_STEP_MIN) {
+        v.push(format!("duration {duration}m is not a multiple of {DURATION_STEP_MIN}m"));
+    }
+    if duration > MAX_DURATION_MIN {
+        v.push(format!("duration {duration}m exceeds the maximum of {MAX_DURATION_MIN}m"));
+    }
+    if start_min < EARLIEST_START_MIN {
+        v.push(format!("start {} is before {}", fmt(start_min), fmt(EARLIEST_START_MIN)));
+    }
+    if start_min + duration > LATEST_END_MIN {
+        v.push(format!("end {} is after {}", fmt(start_min + duration), fmt(LATEST_END_MIN)));
+    }
+    match (is_break, description.is_empty()) {
+        (true, false) => v.push("breaks must have an empty description".into()),
+        (false, true) => v.push("description must not be empty".into()),
+        _ => {}
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn valid_entries() {
+        assert!(validate(9 * 60, 120, false, "Work").is_empty());
+        assert!(validate(12 * 60, 30, true, "").is_empty());
+        assert!(validate(6 * 60, 30, false, "Early").is_empty());
+        assert!(validate(19 * 60, 120, false, "Late").is_empty());
+    }
+
+    #[test]
+    fn duration_restrictions() {
+        assert_eq!(validate(9 * 60, 45, false, "x").len(), 1);
+        assert_eq!(validate(9 * 60, 150, false, "x").len(), 1);
+    }
+
+    #[test]
+    fn time_window_restrictions() {
+        assert_eq!(validate(5 * 60 + 30, 60, false, "x").len(), 1);
+        assert_eq!(validate(20 * 60, 90, false, "x").len(), 1);
+    }
+
+    #[test]
+    fn description_restrictions() {
+        assert_eq!(validate(9 * 60, 30, true, "Lunch").len(), 1);
+        assert_eq!(validate(9 * 60, 30, false, "").len(), 1);
+    }
+}

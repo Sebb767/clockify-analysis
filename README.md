@@ -99,8 +99,26 @@ Creates the default time entries defined in `config.toml` for a given day, start
 clockify create-default-entries [--day <day>] [--start <time>]
 ```
 
-- `--day` — `today` (default), `yesterday`, `tomorrow`, or a weekday name (`monday`, `fri`, …). Weekday names always resolve to the most recent past occurrence.
+- `--day` — `today` (default), `yesterday`, `tomorrow`, a weekday name (`monday`, `fri`, …), or `D.M.` (e.g. `24.12.`). Weekday names and `D.M.` always resolve to the most recent past occurrence.
 - `--start` — start time in `h:mm` or `hh:mm` format. Defaults to `9:00`.
+
+---
+
+### `create-timeentry`
+Creates a single work entry or break for a given day.
+
+```
+clockify create-timeentry [--day <day>] [--time <length>] [--start <time>] [--break] [--force] [description]
+```
+
+- `--day` — same format as for `create-default-entries`. Defaults to `today`.
+- `--time` — length as `Xh` or `Xm` (e.g. `2h`, `30m`). Defaults to `2h`, or `30m` for breaks.
+- `--start` — start time in `h:mm`/`hh:mm`, or `next` (default) to append to the day's last entry. `next` fails if the day has no entries yet.
+- `--break` — create a break (in the pause project, non-billable).
+- `--force` — ignore the restrictions below (they are printed as warnings instead).
+- `description` — required for work entries, must be empty for breaks.
+
+Restrictions: the day must be a workday (Mon–Fri), the length must be a multiple of 30 minutes and at most 2 hours, the entry must lie between 6:00 and 21:00, and it must not overlap an existing entry.
 
 ---
 

@@ -12,6 +12,7 @@ _clockify() {
         'create-config:Create the config directory and place default config files there'
         'create-report:Generate a PDF report for a given month'
         'create-default-entries:Create default time entries for a given day'
+        'create-timeentry:Create a single time entry (or break) for a given day'
         'summary:Show a summary of hours worked for a given month'
         'lint:Lint time entries for a given month'
         'time-budget:Report time budget planning and constraints'
@@ -50,6 +51,17 @@ _clockify() {
                         '--start[Start time in h\:mm format]:time:' \
                         '--no-cache[Ignore cached data]' \
                         '(-h --help)'{-h,--help}'[Show help]'
+                    ;;
+                create-timeentry)
+                    _arguments \
+                        "--day[Day to create the entry for]:day:$days" \
+                        '--time[Length, e.g. 2h or 30m]:time:(30m 1h 90m 2h)' \
+                        "--start[Start time in h\\:mm format or 'next']:time:(next)" \
+                        '--break[Create a break]' \
+                        '--force[Ignore creation restrictions]' \
+                        '--no-cache[Ignore cached data]' \
+                        '(-h --help)'{-h,--help}'[Show help]' \
+                        '1:description:'
                     ;;
                 summary|lint)
                     _arguments \

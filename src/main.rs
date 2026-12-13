@@ -5,6 +5,7 @@ mod config;
 mod date;
 mod kimai;
 mod mirror;
+mod timeentry;
 
 use std::collections::BTreeMap;
 use chrono::Datelike;
@@ -413,6 +414,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     date::format_time_local(end_iso, tz),
                 );
             }
+        }
+
+        Command::CreateTimeentry { day, time, start, is_break, force, description } => {
+            let opts = timeentry::Options { day, time, start, is_break, description, force };
+            timeentry::run(&client, &cfg, tz, opts).await?;
         }
 
         Command::TimeBudget { list, id } => {

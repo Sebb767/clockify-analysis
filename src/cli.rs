@@ -35,13 +35,34 @@ pub enum Command {
     },
     /// Create default time entries for a given day
     CreateDefaultEntries {
-        /// Day: today (default), yesterday, tomorrow, or a weekday name.
-        /// Weekday names always resolve to the most recent past occurrence.
+        /// Day: today (default), yesterday, tomorrow, a weekday name, or D.M. (e.g. 24.12.).
+        /// Weekday names and D.M. always resolve to the most recent past occurrence.
         #[arg(long, default_value = "today")]
         day: String,
         /// Start time in h:mm or hh:mm format (default: 9:00)
         #[arg(long, default_value = "9:00")]
         start: String,
+    },
+    /// Create a single time entry (or break) for a given day
+    CreateTimeentry {
+        /// Day: today (default), yesterday, tomorrow, a weekday name, or D.M. (e.g. 24.12.).
+        /// Weekday names and D.M. always resolve to the most recent past occurrence.
+        #[arg(long, default_value = "today")]
+        day: String,
+        /// Length, e.g. 2h or 30m (default: 2h, 30m for breaks). Multiples of 30m, max 2h.
+        #[arg(long)]
+        time: Option<String>,
+        /// Start time in h:mm or hh:mm format, or 'next' to append to the day's last entry
+        #[arg(long, default_value = "next")]
+        start: String,
+        /// Create a break (pause project) instead of a work entry
+        #[arg(long = "break")]
+        is_break: bool,
+        /// Ignore creation restrictions (workday, duration, 6:00–21:00 window, overlaps, description)
+        #[arg(long)]
+        force: bool,
+        /// Description of the entry (must be empty for breaks)
+        description: Option<String>,
     },
     /// Show a summary of hours worked for a given month
     Summary {

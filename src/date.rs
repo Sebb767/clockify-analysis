@@ -85,9 +85,11 @@ pub fn next_day(year: i32, month: u32, day: u32) -> (i32, u32, u32) {
 
 /// Parse a day string into (year, month, day) in the given timezone.
 ///
-/// Accepts: `today` (default), `yesterday`, `tomorrow`, or a weekday name.
+/// Accepts: `today` (default), `yesterday`, `tomorrow`, a weekday name, or `D.M.`
+/// (trailing dot optional).
 /// Weekday names always resolve to the most recent past occurrence;
 /// giving the current weekday yields 7 days ago.
+/// `D.M.` resolves to the most recent past occurrence (today counts as this year).
 pub fn parse_day(s: &str, tz: Tz) -> Result<(i32, u32, u32), String> {
     let today = Utc::now().with_timezone(&tz).date_naive();
     parse_day_from(s, today)
@@ -104,6 +106,26 @@ pub fn parse_time(s: &str) -> Result<(u32, u32), String> {
         return Err(format!("Time out of range: '{s}'"));
     }
     Ok((h, m))
+}
+
+/// Parse a duration string like `2h`, `30m` or `30min` into minutes.
+pub fn parse_duration_minutes(s: &str) -> Result<u32, String> {
+    let lower = s.trim().to_lowercase();
+    let (num, factor) = if let Some(n) = lower.strip_suffix('h') {
+        (n, 60)
+    } else if let Some(n) = lower.strip_suffix("min").or_else(|| lower.strip_suffix('m')) {
+        (n, 1)
+    } else {
+        return Err(format!("Invalid duration '{s}', expected e.g. 2h or 30m"));
+    };
+    let n: u32 = num
+        .trim()
+        .parse()
+        .map_err(|_| format!("Invalid duration '{s}', expected e.g. 2h or 30m"))?;
+    if n == 0 {
+        return Err(format!("Duration must be greater than zero: '{s}'"));
+    }
+    Ok(n * factor)
 }
 
 // --- public timezone utilities -----------------------------------------------
@@ -185,6 +207,8 @@ fn parse_day_from(s: &str, today: NaiveDate) -> Result<(i32, u32, u32), String> 
         "today"     => today,
         "tomorrow"  => today + Duration::days(1),
         "yesterday" => today - Duration::days(1),
+        dm if dm.contains('.') => parse_day_month(dm, today)
+            .ok_or_else(|| format!("Invalid date: '{s}', expected D.M."))?,
         name => {
             let target_wd = parse_day_name(name)
                 .ok_or_else(|| format!("Unknown day: '{s}'"))?;
@@ -195,6 +219,17 @@ fn parse_day_from(s: &str, today: NaiveDate) -> Result<(i32, u32, u32), String> 
         }
     };
     Ok((date.year(), date.month(), date.day()))
+}
+
+/// Parse `D.M.` / `D.M` into the most recent past occurrence (today included).
+fn parse_day_month(s: &str, today: NaiveDate) -> Option<NaiveDate> {
+    let (d, m) = s.strip_suffix('.').unwrap_or(s).split_once('.')?;
+    let (d, m): (u32, u32) = (d.parse().ok()?, m.parse().ok()?);
+    match NaiveDate::from_ymd_opt(today.year(), m, d) {
+        Some(date) if date <= today => Some(date),
+        // In the future (or 29.2. in a non-leap year): look back one year.
+        _ => NaiveDate::from_ymd_opt(today.year() - 1, m, d),
+    }
 }
 
 fn parse_day_name(s: &str) -> Option<i64> {
@@ -345,6 +380,29 @@ mod tests {
     fn day_name_recent_past() {
         let monday = NaiveDate::from_ymd_opt(2026, 3, 9).unwrap();
         assert_eq!(parse_day_from("friday", monday).unwrap(), (2026, 3, 6));
+    }
+
+    #[test]
+    fn day_month_parsing() {
+        let today = NaiveDate::from_ymd_opt(2026, 3, 9).unwrap();
+        assert_eq!(parse_day_from("5.3.", today).unwrap(), (2026, 3, 5));
+        assert_eq!(parse_day_from("05.03", today).unwrap(), (2026, 3, 5));
+        assert_eq!(parse_day_from("9.3.", today).unwrap(), (2026, 3, 9));
+        assert_eq!(parse_day_from("30.12.", today).unwrap(), (2025, 12, 30));
+        assert!(parse_day_from("32.1.", today).is_err());
+        assert!(parse_day_from("1.13.", today).is_err());
+        assert!(parse_day_from("1.", today).is_err());
+    }
+
+    #[test]
+    fn duration_parsing() {
+        assert_eq!(parse_duration_minutes("2h").unwrap(), 120);
+        assert_eq!(parse_duration_minutes("30m").unwrap(), 30);
+        assert_eq!(parse_duration_minutes("30min").unwrap(), 30);
+        assert_eq!(parse_duration_minutes("90M").unwrap(), 90);
+        assert!(parse_duration_minutes("0h").is_err());
+        assert!(parse_duration_minutes("2").is_err());
+        assert!(parse_duration_minutes("1.5h").is_err());
     }
 
     #[test]
