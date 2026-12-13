@@ -266,6 +266,24 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
 
+            // Check 6b: work entries must be billable, pause entries must not be.
+            for entry in &all_entries {
+                let pid = entry.project_id.as_deref();
+                let problem = if pid == Some(work_project_id) && !entry.billable {
+                    "work entry is not billable"
+                } else if pid == Some(pause_project_id) && entry.billable {
+                    "pause entry is billable"
+                } else {
+                    continue;
+                };
+                let day = date::format_date_local(&entry.time_interval.start, tz);
+                let time = date::format_time_local(&entry.time_interval.start, tz);
+                messages.push(format!(
+                    "{day}  {time}  {problem}: '{}'",
+                    entry.description.as_deref().unwrap_or("(no description)"),
+                ));
+            }
+
             // Check 7: workdays with no tracked time that are not marked as time-off.
             let time_off = cfg.time_off_dates()
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
@@ -293,6 +311,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             println!("Linting {period}");
+            let work_total: i64 = work_by_day.values().sum();
+            println!("Work hours: {}", date::format_duration(work_total));
             if messages.is_empty() {
                 println!("✓ No issues found. ({} days checked)", work_by_day.len());
             } else {
