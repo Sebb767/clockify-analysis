@@ -21,7 +21,6 @@ pub async fn get_user(client: &ClockifyClient) -> Result<User> {
         && let Some(user) = cache::read(scope, cache::USER, "user", USER_TTL)
             .and_then(|json| serde_json::from_str::<User>(&json).ok())
     {
-        eprintln!("User: from cache");
         return Ok(user);
     }
 
@@ -131,16 +130,25 @@ pub async fn get_time_entries(
         })
         .collect();
 
-    for (seg, entries) in segments.iter().zip(&per_segment) {
-        if entries.is_some() {
-            eprintln!("Time entries {}: from cache", describe(seg.start, seg.end));
+    let cached: Vec<bool> = per_segment.iter().map(Option::is_some).collect();
+    let span_range = fetch_span(&cached, &segments);
+
+    let now = Utc::now();
+    // Report adjacent cache hits (that are not refetched anyway) as one range.
+    let mut run: Option<(DateTime<Utc>, DateTime<Utc>)> = None;
+    for (i, seg) in segments.iter().enumerate() {
+        let refetched = span_range.is_some_and(|(first, last)| (first..=last).contains(&i));
+        if cached[i] && !refetched {
+            run = Some((run.map_or(seg.start, |(start, _)| start), seg.end));
+        } else if let Some((start, end)) = run.take() {
+            eprintln!("Time entries {}: from cache", describe(start, end, now));
         }
     }
+    if let Some((start, end)) = run {
+        eprintln!("Time entries {}: from cache", describe(start, end, now));
+    }
 
-    // Fetch everything not cached as one contiguous range (segments are contiguous;
-    // cached segments in between are simply refreshed).
-    let missing = per_segment.iter().position(Option::is_none).zip(per_segment.iter().rposition(Option::is_none));
-    if let Some((first, last)) = missing {
+    if let Some((first, last)) = span_range {
         let span = &segments[first..=last];
         let (fetch_start, fetch_end) = (span[0].start, span[span.len() - 1].end);
         let (entries, requests) = fetch_time_entries(
@@ -152,7 +160,7 @@ pub async fn get_time_entries(
         let plural = if requests == 1 { "" } else { "s" };
         eprintln!(
             "Time entries {}: fetched from API ({requests} request{plural})",
-            describe(fetch_start, fetch_end)
+            describe(fetch_start, fetch_end, now)
         );
 
         for (i, entries) in assign_to_segments(entries, span).into_iter().enumerate() {
@@ -175,8 +183,30 @@ pub async fn get_time_entries(
     Ok(all_entries)
 }
 
-fn describe(start: DateTime<Utc>, end: DateTime<Utc>) -> String {
-    format!("{} → {}", start.format("%Y-%m-%d"), end.format("%Y-%m-%d"))
+/// Formats `[start, end)` as an inclusive date range, capped at today (nothing exists
+/// in the future, even if the queried range extends there).
+fn describe(start: DateTime<Utc>, end: DateTime<Utc>, now: DateTime<Utc>) -> String {
+    let first = start.date_naive();
+    let last = (end - TimeDelta::seconds(1)).date_naive().min(now.date_naive()).max(first);
+    if first == last {
+        first.format("%Y-%m-%d").to_string()
+    } else {
+        format!("{} to {}", first.format("%Y-%m-%d"), last.format("%Y-%m-%d"))
+    }
+}
+
+/// Picks the contiguous segment range `(first, last)` to fetch, or `None` if all are cached.
+/// A single request returns up to 5000 entries, so once anything has to be fetched the
+/// fetch is extended back over all non-frozen segments at no extra cost, refreshing them.
+/// Frozen segments are only fetched if they are not cached (or lie between missing ones).
+fn fetch_span(cached: &[bool], segments: &[Segment]) -> Option<(usize, usize)> {
+    let first_missing = cached.iter().position(|c| !c)?;
+    let last_missing = cached.iter().rposition(|c| !c)?;
+    let first_unfrozen = segments
+        .iter()
+        .position(|s| s.ttl != Some(FROZEN_TTL))
+        .unwrap_or(first_missing);
+    Some((first_missing.min(first_unfrozen), last_missing))
 }
 
 /// Distributes entries by start time onto contiguous `segments`. Entries outside the
@@ -387,6 +417,36 @@ mod tests {
             .map(|v| v.into_iter().map(|e| e.id).collect())
             .collect();
         assert_eq!(ids, vec![vec!["before", "frozen"], vec!["recent"], vec!["fresh", "bad"]]);
+    }
+
+    #[test]
+    fn fetch_extends_back_to_frozen_cutoff() {
+        let now = t("2026-11-26T14:00:00Z");
+        let segs = split_range(t("2026-11-01T00:00:00Z"), t("2026-12-01T00:00:00Z"), now);
+        // Only the fresh segment is missing: refetch recent too, keep frozen from cache.
+        assert_eq!(fetch_span(&[true, true, false], &segs), Some((1, 2)));
+        // Frozen missing: fetch everything.
+        assert_eq!(fetch_span(&[false, true, false], &segs), Some((0, 2)));
+        assert_eq!(fetch_span(&[false, true, true], &segs), Some((0, 0)));
+        // All cached: nothing to fetch.
+        assert_eq!(fetch_span(&[true, true, true], &segs), None);
+    }
+
+    #[test]
+    fn describe_is_inclusive_and_capped_at_today() {
+        let now = t("2026-12-14T10:00:00Z");
+        assert_eq!(
+            describe(t("2026-12-01T00:00:00Z"), t("2027-01-01T00:00:00Z"), now),
+            "2026-12-01 to 2026-12-14"
+        );
+        assert_eq!(
+            describe(t("2026-11-01T00:00:00Z"), t("2026-11-12T00:00:00Z"), now),
+            "2026-11-01 to 2026-11-11"
+        );
+        assert_eq!(
+            describe(t("2026-12-14T00:00:00Z"), t("2026-12-15T00:00:00Z"), now),
+            "2026-12-14"
+        );
     }
 
     #[test]
