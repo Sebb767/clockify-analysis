@@ -146,24 +146,48 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
         client, &user.default_workspace, &user.id, None, Some(&day_start), Some(&day_end),
     )
     .await?;
-    print_day(&mut entries, &created.id, cfg.general.work_project_id.as_deref(), tz);
+    print_day(
+        &mut entries,
+        &created.id,
+        cfg.general.work_project_id.as_deref(),
+        cfg.general.pause_project_id.as_deref(),
+        tz,
+    );
     Ok(())
 }
 
-/// Lists all entries of the day (the one with `highlight_id` in bold) and the work total.
-fn print_day(entries: &mut [TimeEntry], highlight_id: &str, work_project_id: Option<&str>, tz: Tz) {
+/// Lists all entries of the day and the work total (pause total in brackets). The one
+/// with `highlight_id` is bold, pauses are italic and labelled "(pause)".
+fn print_day(
+    entries: &mut [TimeEntry],
+    highlight_id: &str,
+    work_project_id: Option<&str>,
+    pause_project_id: Option<&str>,
+    tz: Tz,
+) {
     entries.sort_by_key(|e| date::parse_iso_to_secs(&e.time_interval.start).unwrap_or(0));
-    let bold = std::io::stdout().is_terminal();
+    let styled = std::io::stdout().is_terminal();
+    let in_project = |e: &TimeEntry, id: Option<&str>| id.is_some() && e.project_id.as_deref() == id;
 
     println!();
     let mut work_secs = 0;
+    let mut pause_secs = 0;
     for e in entries.iter() {
         let start = date::parse_iso_to_secs(&e.time_interval.start);
         let end = e.time_interval.end.as_deref().and_then(date::parse_iso_to_secs);
         let secs = start.zip(end).map(|(s, e)| e - s);
-        if work_project_id.is_some() && e.project_id.as_deref() == work_project_id {
+        if in_project(e, work_project_id) {
             work_secs += secs.unwrap_or(0);
         }
+        let is_pause = in_project(e, pause_project_id);
+        if is_pause {
+            pause_secs += secs.unwrap_or(0);
+        }
+        let description = if is_pause {
+            "(pause)"
+        } else {
+            e.description.as_deref().filter(|d| !d.is_empty()).unwrap_or("(no description)")
+        };
         let line = format!(
             "{}–{}  {:<9}  {}",
             date::format_time_local(&e.time_interval.start, tz),
@@ -171,15 +195,27 @@ fn print_day(entries: &mut [TimeEntry], highlight_id: &str, work_project_id: Opt
                 .map(|s| date::format_time_local(s, tz))
                 .unwrap_or_else(|| "now".into()),
             secs.map(date::format_duration).unwrap_or_else(|| "running".into()),
-            e.description.as_deref().filter(|d| !d.is_empty()).unwrap_or("(no description)"),
+            description,
         );
-        if bold && e.id == highlight_id {
-            println!("\x1b[1m{line}\x1b[0m");
-        } else {
+        let mut codes = Vec::new();
+        if styled && e.id == highlight_id {
+            codes.push("1");
+        }
+        if styled && is_pause {
+            codes.push("3");
+        }
+        if codes.is_empty() {
             println!("{line}");
+        } else {
+            println!("\x1b[{}m{line}\x1b[0m", codes.join(";"));
         }
     }
-    println!("Work: {}", date::format_duration(work_secs));
+    let pause = if pause_secs == 0 {
+        "no pause".to_string()
+    } else {
+        format!("pause: {}", date::format_duration(pause_secs))
+    };
+    println!("Work: {} ({pause})", date::format_duration(work_secs));
 }
 
 /// Checks the creation restrictions (except overlaps); returns all violations.
