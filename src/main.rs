@@ -6,6 +6,7 @@ mod date;
 mod kimai;
 mod mirror;
 mod timeentry;
+mod weekly;
 
 use std::collections::BTreeMap;
 use chrono::Datelike;
@@ -655,6 +656,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 println!("Remaining: {:<10}  ({remaining_workdays} workdays × 8h)", date::format_duration(remaining_secs));
                 println!("Estimated: {}", date::format_duration(total_secs + remaining_secs));
             }
+        }
+
+        Command::Weekly { week, month, year } => {
+            let opts = weekly::Options { week, month, year };
+            weekly::run(&client, &cfg, &public_holidays, tz, opts).await?;
         }
 
         Command::MirrorKimai { period, dry_run } => {

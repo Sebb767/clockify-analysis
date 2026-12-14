@@ -12,7 +12,7 @@ pub struct Cli {
 
 #[derive(Args)]
 pub struct MonthArgs {
-    /// Month name (e.g. January, Sep) or 'last' for last month. Defaults to current month
+    /// Month name (e.g. January, Sep), 'cur'/'current' or 'last' for last month. Defaults to current month
     /// (last month for create-report and mirror-kimai).
     #[arg(long)]
     pub month: Option<String>,
@@ -68,6 +68,17 @@ pub enum Command {
     Summary {
         #[command(flatten)]
         period: MonthArgs,
+    },
+    /// Show logged hours and an estimate (remaining workdays as 8h) per calendar week
+    Weekly {
+        /// Calendar week number (ISO, weeks start on Monday), 'current' (default) or 'last'. Future weeks are rejected
+        week: Option<String>,
+        /// Show all weeks that are (partially) in this month instead: month name, 'cur'/'current' or 'last'
+        #[arg(long, conflicts_with = "week")]
+        month: Option<String>,
+        /// Year of the week number (default: current) or month (default: most recent past occurrence)
+        #[arg(long)]
+        year: Option<i32>,
     },
     /// Lint time entries for a given month
     Lint {

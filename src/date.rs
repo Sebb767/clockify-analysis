@@ -34,14 +34,14 @@ impl std::fmt::Display for YearMonth {
 
 /// Resolve optional month/year CLI arguments into a concrete `YearMonth`.
 ///
-/// - No args → current month
+/// - No args, `"cur"` or `"current"` → current month
 /// - `"last"` → last month
 /// - month name → most recent past occurrence (or exact year if given)
 pub fn resolve(month: Option<&str>, year: Option<i32>) -> Result<YearMonth, String> {
     let (cur_year, cur_month) = current_year_month();
 
     match month {
-        None => Ok(YearMonth { year: cur_year, month: cur_month }),
+        None | Some("cur" | "current") => Ok(YearMonth { year: cur_year, month: cur_month }),
         Some("last") => {
             let (y, m) = prev_month(cur_year, cur_month);
             Ok(YearMonth { year: y, month: m })
@@ -284,6 +284,15 @@ mod tests {
         } else {
             assert_eq!(last.year, current.year);
             assert_eq!(last.month, current.month - 1);
+        }
+    }
+
+    #[test]
+    fn cur_resolves_to_current_month() {
+        let current = resolve(None, None).unwrap();
+        for name in ["cur", "current"] {
+            let ym = resolve(Some(name), None).unwrap();
+            assert_eq!((ym.year, ym.month), (current.year, current.month));
         }
     }
 

@@ -64,8 +64,23 @@ Shows total hours logged for a month plus an estimate of remaining hours based o
 clockify summary [--month <month>] [--year <year>]
 ```
 
-- `--month` — month name (e.g. `January`, `Sep`, `3`) or `last`. Defaults to current month.
+- `--month` — month name (e.g. `January`, `Sep`, `3`), `cur`/`current` or `last`. Defaults to current month.
 - `--year` — defaults to the most recent past occurrence of the given month.
+
+---
+
+### `weekly`
+Shows the work hours per day and calendar week (ISO, Monday–Sunday; pauses are not counted). Weekends are only listed if hours were logged. The total shows the logged hours, followed by the total incl. estimation in brackets if it differs. If the week spans two months, the totals are also shown per month.
+
+```
+clockify weekly [<week>] [--month <month>] [--year <year>]
+```
+
+- `week` — calendar week number, `current` (default) or `last`. Weeks in the future are rejected.
+- `--month` — show all weeks that are (partially) in this month instead (month name, number, `cur`/`current` or `last`). Weeks in the future are skipped. A final line shows the month's total (logged, and incl. estimation in brackets, covering the whole month).
+- `--year` — year of the week number (default: current) or of the month (default: most recent past occurrence).
+
+Estimate: upcoming workdays (excluding time off and public holidays) count as 8h. If today or yesterday has less than 3h logged, it is counted as 8h as well and a warning is printed. Days whose time differs from the logged time are marked `(estimated)`.
 
 ---
 
