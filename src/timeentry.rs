@@ -157,7 +157,8 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
 }
 
 /// Lists all entries of the day and the work total (pause total in brackets). The one
-/// with `highlight_id` is bold, pauses are italic and labelled "(pause)".
+/// with `highlight_id` is bold, pauses are italic and labelled "(pause)", gaps between
+/// entries are listed in red as "(gap)".
 fn print_day(
     entries: &mut [TimeEntry],
     highlight_id: &str,
@@ -172,9 +173,31 @@ fn print_day(
     println!();
     let mut work_secs = 0;
     let mut pause_secs = 0;
+    let mut prev_end: Option<(i64, &str)> = None;
     for e in entries.iter() {
         let start = date::parse_iso_to_secs(&e.time_interval.start);
         let end = e.time_interval.end.as_deref().and_then(date::parse_iso_to_secs);
+        if let (Some((pe, pe_iso)), Some(s)) = (prev_end, start)
+            && s > pe
+        {
+            let line = format!(
+                "{}–{}  {:<9}  (gap)",
+                date::format_time_local(pe_iso, tz),
+                date::format_time_local(&e.time_interval.start, tz),
+                date::format_duration(s - pe),
+            );
+            if styled {
+                println!("\x1b[31m{line}\x1b[0m");
+            } else {
+                println!("{line}");
+            }
+        }
+        // Keep the latest end so far, so an entry nested in a longer one doesn't fake a gap.
+        if let Some(cur) = end.zip(e.time_interval.end.as_deref())
+            && prev_end.is_none_or(|(pe, _)| cur.0 > pe)
+        {
+            prev_end = Some(cur);
+        }
         let secs = start.zip(end).map(|(s, e)| e - s);
         if in_project(e, work_project_id) {
             work_secs += secs.unwrap_or(0);
