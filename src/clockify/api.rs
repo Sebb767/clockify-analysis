@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::cache;
+use crate::{cache, verbose::verbose};
 
 use super::{
     client::ClockifyClient,
@@ -25,7 +25,7 @@ pub async fn get_user(client: &ClockifyClient) -> Result<User> {
     }
 
     let user = client.get("/user").await?.json::<User>().await?;
-    eprintln!("User: fetched from API (1 request)");
+    verbose!("User: fetched from API (1 request)");
     if let Ok(json) = serde_json::to_string(&user) {
         cache::write(scope, cache::USER, "user", &json);
     }

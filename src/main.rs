@@ -6,6 +6,7 @@ mod date;
 mod kimai;
 mod mirror;
 mod timeentry;
+mod verbose;
 mod weekly;
 
 use std::collections::BTreeMap;
@@ -36,6 +37,7 @@ const ENV_EXAMPLE: &str = include_str!("../.env.example");
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
+    verbose::set(cli.verbose);
 
     if let Command::CreateConfig = cli.command {
         let home = std::env::var_os("HOME")

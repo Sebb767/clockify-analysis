@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, HashSet};
 use chrono::{DateTime, Datelike, NaiveDate, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::cache;
+use crate::{cache, verbose::verbose};
 
 use super::{
     api::{self, PAGE_SIZE},
@@ -282,7 +282,7 @@ pub async fn get_time_entries(
         .filter(|d| !store.recorded.iter().any(|(a, b)| a <= d && d <= b))
         .collect();
     for (a, b) in runs(&from_cache) {
-        eprintln!("Time entries {}: from cache", describe(a, b, today));
+        verbose!("Time entries {}: from cache", describe(a, b, today));
     }
 
     Ok(select(store.into_entries(first, last), start, end, project_id))
@@ -324,7 +324,7 @@ pub fn invalidate(client: &ClockifyClient, workspace_id: &str, user_id: &str, en
 
 fn log_fetch(first: NaiveDate, last: NaiveDate, requests: u32, now: DateTime<Utc>) {
     let plural = if requests == 1 { "" } else { "s" };
-    eprintln!(
+    verbose!(
         "Time entries {}: fetched from API ({requests} request{plural})",
         describe(first, last, now.date_naive())
     );

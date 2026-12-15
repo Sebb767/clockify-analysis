@@ -29,7 +29,7 @@ _clockify() {
 
     if [[ -z "$subcommand" ]]; then
         case "$cur" in
-            -*) COMPREPLY=($(compgen -W "--no-cache --help --version" -- "$cur")) ;;
+            -*) COMPREPLY=($(compgen -W "--no-cache --verbose --help --version" -- "$cur")) ;;
             *)  COMPREPLY=($(compgen -W "$subcommands" -- "$cur")) ;;
         esac
         return
@@ -37,21 +37,21 @@ _clockify() {
 
     case "$subcommand" in
         show-projects|create-config)
-            COMPREPLY=($(compgen -W "--no-cache --help" -- "$cur"))
+            COMPREPLY=($(compgen -W "--no-cache --verbose --help" -- "$cur"))
             ;;
         create-report)
             case "$prev" in
                 --month)  COMPREPLY=($(compgen -W "$months" -- "$cur")) ;;
                 --year)   COMPREPLY=() ;;
                 --output) COMPREPLY=($(compgen -f -- "$cur")) ;;
-                *)        COMPREPLY=($(compgen -W "--month --year --output --no-cache --help" -- "$cur")) ;;
+                *)        COMPREPLY=($(compgen -W "--month --year --output --no-cache --verbose --help" -- "$cur")) ;;
             esac
             ;;
         create-default-entries)
             case "$prev" in
                 --day)   COMPREPLY=($(compgen -W "$days" -- "$cur")) ;;
                 --start) COMPREPLY=() ;;
-                *)       COMPREPLY=($(compgen -W "--day --start --no-cache --help" -- "$cur")) ;;
+                *)       COMPREPLY=($(compgen -W "--day --start --no-cache --verbose --help" -- "$cur")) ;;
             esac
             ;;
         create-timeentry)
@@ -59,34 +59,34 @@ _clockify() {
                 --day)   COMPREPLY=($(compgen -W "$days" -- "$cur")) ;;
                 --start) COMPREPLY=($(compgen -W "next" -- "$cur")) ;;
                 --time)  COMPREPLY=($(compgen -W "30m 1h 90m 2h" -- "$cur")) ;;
-                *)       COMPREPLY=($(compgen -W "--day --time --start --break --force --no-cache --help" -- "$cur")) ;;
+                *)       COMPREPLY=($(compgen -W "--day --time --start --break --force --no-cache --verbose --help" -- "$cur")) ;;
             esac
             ;;
         summary|lint)
             case "$prev" in
                 --month) COMPREPLY=($(compgen -W "$months" -- "$cur")) ;;
                 --year)  COMPREPLY=() ;;
-                *)       COMPREPLY=($(compgen -W "--month --year --no-cache --help" -- "$cur")) ;;
+                *)       COMPREPLY=($(compgen -W "--month --year --no-cache --verbose --help" -- "$cur")) ;;
             esac
             ;;
         weekly)
             case "$prev" in
                 --month) COMPREPLY=($(compgen -W "$months" -- "$cur")) ;;
                 --year)  COMPREPLY=() ;;
-                *)       COMPREPLY=($(compgen -W "current last --month --year --no-cache --help" -- "$cur")) ;;
+                *)       COMPREPLY=($(compgen -W "current last --month --year --no-cache --verbose --help" -- "$cur")) ;;
             esac
             ;;
         mirror-kimai)
             case "$prev" in
                 --month) COMPREPLY=($(compgen -W "$months" -- "$cur")) ;;
                 --year)  COMPREPLY=() ;;
-                *)       COMPREPLY=($(compgen -W "--month --year --dry-run --no-cache --help" -- "$cur")) ;;
+                *)       COMPREPLY=($(compgen -W "--month --year --dry-run --no-cache --verbose --help" -- "$cur")) ;;
             esac
             ;;
         time-budget)
             case "$prev" in
                 --id) COMPREPLY=($(compgen -W "current prev previous next" -- "$cur")) ;;
-                *)    COMPREPLY=($(compgen -W "--list --id --no-cache --help" -- "$cur")) ;;
+                *)    COMPREPLY=($(compgen -W "--list --id --no-cache --verbose --help" -- "$cur")) ;;
             esac
             ;;
     esac
