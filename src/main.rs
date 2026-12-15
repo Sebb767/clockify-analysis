@@ -506,7 +506,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
         Command::TimeBudget { list, id } => {
             let mut budgets: Vec<&config::TimeBudget> = cfg.time_budget.iter().collect();
-            budgets.sort_by(|a, b| parse_month_year(&b.start).cmp(&parse_month_year(&a.start)));
+            budgets.sort_by_key(|a| std::cmp::Reverse(parse_month_year(&a.start)));
 
             if list {
                 for (i, budget) in budgets.iter().enumerate() {
