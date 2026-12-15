@@ -41,16 +41,22 @@ pub fn resolve(month: Option<&str>, year: Option<i32>) -> Result<YearMonth, Stri
     let (cur_year, cur_month) = current_year_month();
 
     match month {
-        None | Some("cur" | "current") => Ok(YearMonth { year: cur_year, month: cur_month }),
+        None | Some("cur" | "current") => Ok(YearMonth {
+            year: cur_year,
+            month: cur_month,
+        }),
         Some("last") => {
             let (y, m) = prev_month(cur_year, cur_month);
             Ok(YearMonth { year: y, month: m })
         }
         Some(name) => {
-            let m = parse_month_name(name)
-                .ok_or_else(|| format!("Unknown month: '{name}'"))?;
+            let m = parse_month_name(name).ok_or_else(|| format!("Unknown month: '{name}'"))?;
             let y = year.unwrap_or_else(|| {
-                if m > cur_month { cur_year - 1 } else { cur_year }
+                if m > cur_month {
+                    cur_year - 1
+                } else {
+                    cur_year
+                }
             });
             Ok(YearMonth { year: y, month: m })
         }
@@ -100,8 +106,12 @@ pub fn parse_time(s: &str) -> Result<(u32, u32), String> {
     let (h_str, m_str) = s
         .split_once(':')
         .ok_or_else(|| format!("Invalid time '{s}', expected h:mm or hh:mm"))?;
-    let h: u32 = h_str.parse().map_err(|_| format!("Invalid hour in '{s}'"))?;
-    let m: u32 = m_str.parse().map_err(|_| format!("Invalid minute in '{s}'"))?;
+    let h: u32 = h_str
+        .parse()
+        .map_err(|_| format!("Invalid hour in '{s}'"))?;
+    let m: u32 = m_str
+        .parse()
+        .map_err(|_| format!("Invalid minute in '{s}'"))?;
     if h > 23 || m > 59 {
         return Err(format!("Time out of range: '{s}'"));
     }
@@ -113,7 +123,10 @@ pub fn parse_duration_minutes(s: &str) -> Result<u32, String> {
     let lower = s.trim().to_lowercase();
     let (num, factor) = if let Some(n) = lower.strip_suffix('h') {
         (n, 60)
-    } else if let Some(n) = lower.strip_suffix("min").or_else(|| lower.strip_suffix('m')) {
+    } else if let Some(n) = lower
+        .strip_suffix("min")
+        .or_else(|| lower.strip_suffix('m'))
+    {
         (n, 1)
     } else {
         return Err(format!("Invalid duration '{s}', expected e.g. 2h or 30m"));
@@ -132,22 +145,28 @@ pub fn parse_duration_minutes(s: &str) -> Result<u32, String> {
 
 /// Convert a local date/time in the given timezone to a UTC ISO 8601 string.
 pub fn local_to_utc_iso(
-    year: i32, month: u32, day: u32,
-    h: u32, m: u32,
+    year: i32,
+    month: u32,
+    day: u32,
+    h: u32,
+    m: u32,
     tz: Tz,
 ) -> Result<String, String> {
     let naive = NaiveDateTime::new(
         NaiveDate::from_ymd_opt(year, month, day)
             .ok_or_else(|| format!("Invalid date: {year:04}-{month:02}-{day:02}"))?,
-        NaiveTime::from_hms_opt(h, m, 0)
-            .ok_or_else(|| format!("Invalid time: {h:02}:{m:02}"))?,
+        NaiveTime::from_hms_opt(h, m, 0).ok_or_else(|| format!("Invalid time: {h:02}:{m:02}"))?,
     );
     tz.from_local_datetime(&naive)
         .earliest()
         .ok_or_else(|| {
             format!("{year:04}-{month:02}-{day:02} {h:02}:{m:02} does not exist in {tz}")
         })
-        .map(|dt| dt.with_timezone(&Utc).format("%Y-%m-%dT%H:%M:%SZ").to_string())
+        .map(|dt| {
+            dt.with_timezone(&Utc)
+                .format("%Y-%m-%dT%H:%M:%SZ")
+                .to_string()
+        })
 }
 
 /// Format an ISO timestamp as a local date string (`YYYY-MM-DD`).
@@ -199,19 +218,22 @@ fn current_year_month() -> (i32, u32) {
 }
 
 fn prev_month(year: i32, month: u32) -> (i32, u32) {
-    if month == 1 { (year - 1, 12) } else { (year, month - 1) }
+    if month == 1 {
+        (year - 1, 12)
+    } else {
+        (year, month - 1)
+    }
 }
 
 fn parse_day_from(s: &str, today: NaiveDate) -> Result<(i32, u32, u32), String> {
     let date = match s.to_lowercase().as_str() {
-        "today"     => today,
-        "tomorrow"  => today + Duration::days(1),
+        "today" => today,
+        "tomorrow" => today + Duration::days(1),
         "yesterday" => today - Duration::days(1),
         dm if dm.contains('.') => parse_day_month(dm, today)
             .ok_or_else(|| format!("Invalid date: '{s}', expected D.M."))?,
         name => {
-            let target_wd = parse_day_name(name)
-                .ok_or_else(|| format!("Unknown day: '{s}'"))?;
+            let target_wd = parse_day_name(name).ok_or_else(|| format!("Unknown day: '{s}'"))?;
             let today_wd = today.weekday().num_days_from_monday() as i64;
             let days_back = (today_wd - target_wd).rem_euclid(7);
             let days_back = if days_back == 0 { 7 } else { days_back };
@@ -234,38 +256,48 @@ fn parse_day_month(s: &str, today: NaiveDate) -> Option<NaiveDate> {
 
 fn parse_day_name(s: &str) -> Option<i64> {
     match s {
-        "monday"    | "mon" => Some(0),
-        "tuesday"   | "tue" => Some(1),
+        "monday" | "mon" => Some(0),
+        "tuesday" | "tue" => Some(1),
         "wednesday" | "wed" => Some(2),
-        "thursday"  | "thu" => Some(3),
-        "friday"    | "fri" => Some(4),
-        "saturday"  | "sat" => Some(5),
-        "sunday"    | "sun" => Some(6),
+        "thursday" | "thu" => Some(3),
+        "friday" | "fri" => Some(4),
+        "saturday" | "sat" => Some(5),
+        "sunday" | "sun" => Some(6),
         _ => None,
     }
 }
 
 fn parse_month_name(s: &str) -> Option<u32> {
     match s.to_lowercase().as_str() {
-        "january"   | "jan" | "1"  => Some(1),
-        "february"  | "feb" | "2"  => Some(2),
-        "march"     | "mar" | "3"  => Some(3),
-        "april"     | "apr" | "4"  => Some(4),
-        "may"                | "5"  => Some(5),
-        "june"      | "jun" | "6"  => Some(6),
-        "july"      | "jul" | "7"  => Some(7),
-        "august"    | "aug" | "8"  => Some(8),
-        "september" | "sep" | "9"  => Some(9),
-        "october"   | "oct" | "10" => Some(10),
-        "november"  | "nov" | "11" => Some(11),
-        "december"  | "dec" | "12" => Some(12),
+        "january" | "jan" | "1" => Some(1),
+        "february" | "feb" | "2" => Some(2),
+        "march" | "mar" | "3" => Some(3),
+        "april" | "apr" | "4" => Some(4),
+        "may" | "5" => Some(5),
+        "june" | "jun" | "6" => Some(6),
+        "july" | "jul" | "7" => Some(7),
+        "august" | "aug" | "8" => Some(8),
+        "september" | "sep" | "9" => Some(9),
+        "october" | "oct" | "10" => Some(10),
+        "november" | "nov" | "11" => Some(11),
+        "december" | "dec" | "12" => Some(12),
         _ => None,
     }
 }
 
 const MONTH_NAMES: [&str; 12] = [
-    "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December",
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
 ];
 
 // --- tests -------------------------------------------------------------------
@@ -300,7 +332,11 @@ mod tests {
     fn future_month_picks_previous_year() {
         let (cur_year, cur_month) = (2026i32, 3u32);
         let target = 9u32;
-        let y = if target > cur_month { cur_year - 1 } else { cur_year };
+        let y = if target > cur_month {
+            cur_year - 1
+        } else {
+            cur_year
+        };
         assert_eq!(y, 2025);
     }
 
@@ -308,7 +344,11 @@ mod tests {
     fn past_month_same_year() {
         let (cur_year, cur_month) = (2026i32, 3u32);
         let target = 1u32;
-        let y = if target > cur_month { cur_year - 1 } else { cur_year };
+        let y = if target > cur_month {
+            cur_year - 1
+        } else {
+            cur_year
+        };
         assert_eq!(y, 2026);
     }
 
@@ -321,14 +361,20 @@ mod tests {
 
     #[test]
     fn start_end_iso() {
-        let ym = YearMonth { year: 2025, month: 9 };
+        let ym = YearMonth {
+            year: 2025,
+            month: 9,
+        };
         assert_eq!(ym.start_iso(), "2025-09-01T00:00:00Z");
-        assert_eq!(ym.end_iso(),   "2025-10-01T00:00:00Z");
+        assert_eq!(ym.end_iso(), "2025-10-01T00:00:00Z");
     }
 
     #[test]
     fn december_rolls_over() {
-        let ym = YearMonth { year: 2025, month: 12 };
+        let ym = YearMonth {
+            year: 2025,
+            month: 12,
+        };
         assert_eq!(ym.end_iso(), "2026-01-01T00:00:00Z");
     }
 
@@ -358,15 +404,15 @@ mod tests {
 
     #[test]
     fn workday_detection() {
-        assert!(is_workday(2026, 3, 9));   // Monday
-        assert!(is_workday(2026, 3, 13));  // Friday
+        assert!(is_workday(2026, 3, 9)); // Monday
+        assert!(is_workday(2026, 3, 13)); // Friday
         assert!(!is_workday(2026, 3, 14)); // Saturday
         assert!(!is_workday(2026, 3, 15)); // Sunday
     }
 
     #[test]
     fn parse_time_valid() {
-        assert_eq!(parse_time("9:00").unwrap(),  (9, 0));
+        assert_eq!(parse_time("9:00").unwrap(), (9, 0));
         assert_eq!(parse_time("09:00").unwrap(), (9, 0));
         assert_eq!(parse_time("17:30").unwrap(), (17, 30));
     }
@@ -439,11 +485,11 @@ mod tests {
 
     #[test]
     fn format_duration_examples() {
-        assert_eq!(format_duration(3600),        "1h 00m");
-        assert_eq!(format_duration(5400),        "1h 30m");
-        assert_eq!(format_duration(8 * 3600),    "8h 00m");
-        assert_eq!(format_duration(153 * 3600),  "153h 00m");
-        assert_eq!(format_duration(-3600),       "-1h 00m");
-        assert_eq!(format_duration(-5400),       "-1h 30m");
+        assert_eq!(format_duration(3600), "1h 00m");
+        assert_eq!(format_duration(5400), "1h 30m");
+        assert_eq!(format_duration(8 * 3600), "8h 00m");
+        assert_eq!(format_duration(153 * 3600), "153h 00m");
+        assert_eq!(format_duration(-3600), "-1h 00m");
+        assert_eq!(format_duration(-5400), "-1h 30m");
     }
 }

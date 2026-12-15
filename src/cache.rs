@@ -45,7 +45,13 @@ pub fn scope_for_api_key(api_key: &str) -> String {
 fn file_name(key: &str) -> String {
     let safe: String = key
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '-' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '-'
+            }
+        })
         .collect();
     format!("{safe}.json")
 }
@@ -67,7 +73,9 @@ pub fn load(scope: &str, category: &str, key: &str) -> Option<String> {
 }
 
 pub fn write(scope: &str, category: &str, key: &str, contents: &str) {
-    let Some(dir) = category_dir(scope, category) else { return };
+    let Some(dir) = category_dir(scope, category) else {
+        return;
+    };
     if std::fs::create_dir_all(&dir).is_ok() {
         std::fs::write(dir.join(file_name(key)), contents).ok();
     }
@@ -93,13 +101,19 @@ mod tests {
     #[test]
     fn ignores_relative_xdg_cache_home() {
         let dir = resolve_dir(Some("relative/cache".into()), Some("/home/me".into()));
-        assert_eq!(dir, Some(PathBuf::from("/home/me/.cache/clockify-analysis")));
+        assert_eq!(
+            dir,
+            Some(PathBuf::from("/home/me/.cache/clockify-analysis"))
+        );
     }
 
     #[test]
     fn falls_back_to_home_cache() {
         let dir = resolve_dir(None, Some("/home/me".into()));
-        assert_eq!(dir, Some(PathBuf::from("/home/me/.cache/clockify-analysis")));
+        assert_eq!(
+            dir,
+            Some(PathBuf::from("/home/me/.cache/clockify-analysis"))
+        );
     }
 
     #[test]

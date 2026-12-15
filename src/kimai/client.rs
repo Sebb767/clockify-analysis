@@ -53,7 +53,11 @@ impl KimaiClient {
         self.send(self.http.get(self.url(path))).await
     }
 
-    pub async fn post<B: serde::Serialize>(&self, path: &str, body: &B) -> Result<Response, KimaiError> {
+    pub async fn post<B: serde::Serialize>(
+        &self,
+        path: &str,
+        body: &B,
+    ) -> Result<Response, KimaiError> {
         self.send(self.http.post(self.url(path)).json(body)).await
     }
 
@@ -74,7 +78,10 @@ impl KimaiClient {
         }
         let mut body = response.text().await.unwrap_or_default();
         if body.len() > 500 {
-            let cut = (0..=500).rev().find(|&i| body.is_char_boundary(i)).unwrap_or(0);
+            let cut = (0..=500)
+                .rev()
+                .find(|&i| body.is_char_boundary(i))
+                .unwrap_or(0);
             body.truncate(cut);
             body.push('…');
         }

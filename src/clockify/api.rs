@@ -42,10 +42,7 @@ pub async fn get_workspaces(client: &ClockifyClient) -> Result<Vec<Workspace>> {
     Ok(workspaces)
 }
 
-pub async fn get_projects(
-    client: &ClockifyClient,
-    workspace_id: &str,
-) -> Result<Vec<Project>> {
+pub async fn get_projects(client: &ClockifyClient, workspace_id: &str) -> Result<Vec<Project>> {
     let projects = client
         .get(&format!("/workspaces/{workspace_id}/projects"))
         .await?
@@ -156,12 +153,23 @@ pub async fn create_report_pdf(
             sort_column: "GROUP",
             summary_chart_type: "BILLABILITY",
         },
-        users: IdFilter { ids: &[user_id], contains: "CONTAINS", status: "ACTIVE_WITH_PENDING" },
-        projects: IdFilter { ids: &[project_id], contains: "CONTAINS", status: "ACTIVE" },
+        users: IdFilter {
+            ids: &[user_id],
+            contains: "CONTAINS",
+            status: "ACTIVE_WITH_PENDING",
+        },
+        projects: IdFilter {
+            ids: &[project_id],
+            contains: "CONTAINS",
+            status: "ACTIVE",
+        },
         amount_shown: "HIDE_AMOUNT",
     };
     let bytes = client
-        .post_reports(&format!("/workspaces/{workspace_id}/reports/summary"), &body)
+        .post_reports(
+            &format!("/workspaces/{workspace_id}/reports/summary"),
+            &body,
+        )
         .await?
         .bytes()
         .await?;

@@ -9,8 +9,8 @@ mod timeentry;
 mod verbose;
 mod weekly;
 
-use std::collections::BTreeMap;
 use chrono::Datelike;
+use std::collections::BTreeMap;
 
 use clap::Parser;
 use cli::{Cli, Command};
@@ -20,8 +20,7 @@ use clockify::{api, client::ClockifyClient};
 async fn main() {
     // Load global config-dir .env first so local .env takes priority over it.
     if let Some(home) = std::env::var_os("HOME") {
-        let global_env = std::path::PathBuf::from(home)
-            .join(".config/clockify-analysis/env");
+        let global_env = std::path::PathBuf::from(home).join(".config/clockify-analysis/env");
         dotenvy::from_path(global_env).ok();
     }
     dotenvy::dotenv().ok();
@@ -40,14 +39,16 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     verbose::set(cli.verbose);
 
     if let Command::CreateConfig = cli.command {
-        let home = std::env::var_os("HOME")
-            .ok_or("$HOME is not set")?;
+        let home = std::env::var_os("HOME").ok_or("$HOME is not set")?;
         let config_dir = std::path::PathBuf::from(home).join(".config/clockify-analysis");
         std::fs::create_dir_all(&config_dir)?;
 
         let config_path = config_dir.join("config.toml");
         if config_path.exists() {
-            eprintln!("Warning: {} already exists, skipping.", config_path.display());
+            eprintln!(
+                "Warning: {} already exists, skipping.",
+                config_path.display()
+            );
         } else {
             std::fs::write(&config_path, CONFIG_EXAMPLE)?;
         }
@@ -60,7 +61,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         println!("New config created in {}", config_dir.display());
-        println!("Remember to insert a Clockify API key, run the `show-projects` command and update the config.toml :-)");
+        println!(
+            "Remember to insert a Clockify API key, run the `show-projects` command and update the config.toml :-)"
+        );
         println!("Clockify API keys can be created here: https://app.clockify.me/manage-api-keys");
         return Ok(());
     }
@@ -82,17 +85,28 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Command::ShowProjects => {
             let user = api::get_user(&client).await?;
             let projects = api::get_projects(&client, &user.default_workspace).await?;
-            let name_width = projects.iter().map(|p| p.name.len()).max().unwrap_or(4).max(4);
+            let name_width = projects
+                .iter()
+                .map(|p| p.name.len())
+                .max()
+                .unwrap_or(4)
+                .max(4);
             println!("{:<24}  {:<width$}", "ID", "NAME", width = name_width);
             println!("{}", "-".repeat(24 + 2 + name_width));
             for project in projects {
-                println!("{:<24}  {:<width$}", project.id, project.name, width = name_width);
+                println!(
+                    "{:<24}  {:<width$}",
+                    project.id,
+                    project.name,
+                    width = name_width
+                );
             }
         }
 
         Command::CreateReport { period, output } => {
-            let period = date::resolve(Some(period.month.as_deref().unwrap_or("last")), period.year)
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+            let period =
+                date::resolve(Some(period.month.as_deref().unwrap_or("last")), period.year)
+                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
             let project_id = cfg.general.work_project_id.as_deref().ok_or_else(|| {
                 std::io::Error::new(
                     std::io::ErrorKind::NotFound,
@@ -144,10 +158,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
             // Single fetch for all entries; filter locally.
             let all_entries = api::get_time_entries(
-                &client, &user.default_workspace, &user.id,
+                &client,
+                &user.default_workspace,
+                &user.id,
                 None,
-                &period.start_iso(), &period.end_iso(),
-            ).await?;
+                &period.start_iso(),
+                &period.end_iso(),
+            )
+            .await?;
 
             // Sum seconds per local day, split by project.
             let mut work_by_day: BTreeMap<String, i64> = BTreeMap::new();
@@ -159,7 +177,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let day = date::format_date_local(&entry.time_interval.start, tz);
                 entries_by_day.entry(day.clone()).or_default().push(entry);
 
-                let Some(secs) = entry_duration(entry) else { continue };
+                let Some(secs) = entry_duration(entry) else {
+                    continue;
+                };
                 if entry.project_id.as_deref() == Some(work_project_id) {
                     *work_by_day.entry(day.clone()).or_insert(0) += secs;
                 } else if entry.project_id.as_deref() == Some(pause_project_id) {
@@ -172,7 +192,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             // Check 1: pause time per day.
             for (day, &work_secs) in &work_by_day {
                 let pause_secs = pause_by_day.get(day).copied().unwrap_or(0);
-                let required_secs = if work_secs > 9 * 3600 { 60 * 60 } else if work_secs > 5 * 3600 { 30 * 60 } else { 0 };
+                let required_secs = if work_secs > 9 * 3600 {
+                    60 * 60
+                } else if work_secs > 5 * 3600 {
+                    30 * 60
+                } else {
+                    0
+                };
 
                 if pause_secs < required_secs {
                     let reason = if work_secs > 9 * 3600 {
@@ -191,13 +217,16 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
             // Check 2: overlapping entries within a day.
             for (day, day_entries) in &mut entries_by_day {
-                day_entries.sort_by_key(|e| {
-                    date::parse_iso_to_secs(&e.time_interval.start).unwrap_or(0)
-                });
+                day_entries
+                    .sort_by_key(|e| date::parse_iso_to_secs(&e.time_interval.start).unwrap_or(0));
 
                 for pair in day_entries.windows(2) {
                     let (a, b) = (pair[0], pair[1]);
-                    let a_end = a.time_interval.end.as_deref().and_then(date::parse_iso_to_secs);
+                    let a_end = a
+                        .time_interval
+                        .end
+                        .as_deref()
+                        .and_then(date::parse_iso_to_secs);
                     let b_start = date::parse_iso_to_secs(&b.time_interval.start);
 
                     if let (Some(a_end), Some(b_start)) = (a_end, b_start)
@@ -207,12 +236,16 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                             "{day}  overlap: '{}' ({}–{}) and '{}' ({}–{})",
                             a.description.as_deref().unwrap_or("(no description)"),
                             date::format_time_local(&a.time_interval.start, tz),
-                            a.time_interval.end.as_deref()
+                            a.time_interval
+                                .end
+                                .as_deref()
                                 .map(|s| date::format_time_local(s, tz))
                                 .unwrap_or_else(|| "?".into()),
                             b.description.as_deref().unwrap_or("(no description)"),
                             date::format_time_local(&b.time_interval.start, tz),
-                            b.time_interval.end.as_deref()
+                            b.time_interval
+                                .end
+                                .as_deref()
                                 .map(|s| date::format_time_local(s, tz))
                                 .unwrap_or_else(|| "?".into()),
                         ));
@@ -234,7 +267,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
             // Check 4: work entries must have a description.
             for entry in &all_entries {
-                if entry.project_id.as_deref() != Some(work_project_id) { continue; }
+                if entry.project_id.as_deref() != Some(work_project_id) {
+                    continue;
+                }
                 if entry.description.as_deref().unwrap_or("").trim().is_empty() {
                     let day = date::format_date_local(&entry.time_interval.start, tz);
                     let time = date::format_time_local(&entry.time_interval.start, tz);
@@ -258,7 +293,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
             // Check 6: pause entries must have no description.
             for entry in &all_entries {
-                if entry.project_id.as_deref() != Some(pause_project_id) { continue; }
+                if entry.project_id.as_deref() != Some(pause_project_id) {
+                    continue;
+                }
                 if !entry.description.as_deref().unwrap_or("").trim().is_empty() {
                     let day = date::format_date_local(&entry.time_interval.start, tz);
                     let time = date::format_time_local(&entry.time_interval.start, tz);
@@ -288,14 +325,22 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             // Check 7: workdays with no tracked time that are not marked as time-off.
-            let time_off = cfg.time_off_dates()
+            let time_off = cfg
+                .time_off_dates()
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
             let today = chrono::Utc::now().with_timezone(&tz).date_naive();
             for day_n in 1..=date::days_in_month(period.year, period.month) {
-                let date = chrono::NaiveDate::from_ymd_opt(period.year, period.month, day_n).unwrap();
-                if date >= today { break; }
-                if !date::is_workday(period.year, period.month, day_n) { continue; }
-                if time_off.contains(&date) || public_holidays.contains(&date) { continue; }
+                let date =
+                    chrono::NaiveDate::from_ymd_opt(period.year, period.month, day_n).unwrap();
+                if date >= today {
+                    break;
+                }
+                if !date::is_workday(period.year, period.month, day_n) {
+                    continue;
+                }
+                if time_off.contains(&date) || public_holidays.contains(&date) {
+                    continue;
+                }
                 let day_str = format!("{:04}-{:02}-{:02}", period.year, period.month, day_n);
                 if !work_by_day.contains_key(&day_str) {
                     messages.push(format!("{day_str}  no time tracked"));
@@ -325,7 +370,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     println!("{msg}");
                 }
                 println!("{sep}");
-                println!("{} violation(s) found in {} days checked.", messages.len(), work_by_day.len());
+                println!(
+                    "{} violation(s) found in {} days checked.",
+                    messages.len(),
+                    work_by_day.len()
+                );
                 std::process::exit(2);
             }
         }
@@ -359,7 +408,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let end_h = total_min / 60;
                 let end_m = total_min % 60;
                 if end_h >= 24 {
-                    eprintln!("Error: entry '{}' would extend past midnight.", entry.description);
+                    eprintln!(
+                        "Error: entry '{}' would extend past midnight.",
+                        entry.description
+                    );
                     std::process::exit(1);
                 }
 
@@ -372,12 +424,17 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             // Fetch all existing entries for the local day.
-            let project_id = cfg.general.work_project_id.as_deref().ok_or_else(|| {
-                std::io::Error::new(
-                    std::io::ErrorKind::NotFound,
-                    "'work_project_id' is not set in [general] section of config.toml",
-                )
-            })?.to_string();
+            let project_id = cfg
+                .general
+                .work_project_id
+                .as_deref()
+                .ok_or_else(|| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::NotFound,
+                        "'work_project_id' is not set in [general] section of config.toml",
+                    )
+                })?
+                .to_string();
             let user = api::get_user(&client).await?;
             let day_start = date::local_to_utc_iso(year, month, day_n, 0, 0, tz)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
@@ -400,9 +457,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let ne = date::parse_iso_to_secs(new_end).unwrap();
                 for ex in &existing {
                     let es = date::parse_iso_to_secs(&ex.time_interval.start);
-                    let ee = ex.time_interval.end.as_deref().and_then(date::parse_iso_to_secs);
+                    let ee = ex
+                        .time_interval
+                        .end
+                        .as_deref()
+                        .and_then(date::parse_iso_to_secs);
                     if let (Some(es), Some(ee)) = (es, ee)
-                        && ns < ee && ne > es
+                        && ns < ee
+                        && ne > es
                     {
                         eprintln!(
                             "Error: '{}' ({}–{}) overlaps with existing entry '{}' ({}–{}).",
@@ -411,7 +473,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                             date::format_time_local(new_end, tz),
                             ex.description.as_deref().unwrap_or("(no description)"),
                             date::format_time_local(&ex.time_interval.start, tz),
-                            ex.time_interval.end.as_deref()
+                            ex.time_interval
+                                .end
+                                .as_deref()
                                 .map(|s| date::format_time_local(s, tz))
                                 .unwrap_or_else(|| "?".into()),
                         );
@@ -439,8 +503,22 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
 
-        Command::CreateEntry { day, time, start, is_break, force, description } => {
-            let opts = timeentry::Options { day, time, start, is_break, description, force };
+        Command::CreateEntry {
+            day,
+            time,
+            start,
+            is_break,
+            force,
+            description,
+        } => {
+            let opts = timeentry::Options {
+                day,
+                time,
+                start,
+                is_break,
+                description,
+                force,
+            };
             timeentry::run(&client, &cfg, tz, opts).await?;
         }
 
@@ -450,101 +528,155 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
         Command::TimeBudget { list, id } => {
             let mut budgets: Vec<&config::TimeBudget> = cfg.time_budget.iter().collect();
-            budgets.sort_by(|a, b| {
-                parse_month_year(&b.start).cmp(&parse_month_year(&a.start))
-            });
+            budgets.sort_by(|a, b| parse_month_year(&b.start).cmp(&parse_month_year(&a.start)));
 
             if list {
                 for (i, budget) in budgets.iter().enumerate() {
-                    println!("{}. {} – {}  {} h",
+                    println!(
+                        "{}. {} – {}  {} h",
                         i + 1,
                         fmt_month_year(&budget.start),
                         fmt_month_year(&budget.end),
-                        budget.hours);
+                        budget.hours
+                    );
                 }
             } else {
                 let today = chrono::Utc::now().with_timezone(&tz).date_naive();
                 let idx: usize = match id.as_deref().unwrap_or("current") {
-                    "current" => budgets.iter().position(|b| {
-                        let Some((sy, sm)) = parse_month_year(&b.start) else { return false };
-                        let Some((ey, em)) = parse_month_year(&b.end) else { return false };
-                        let Some(start) = chrono::NaiveDate::from_ymd_opt(sy, sm, 1) else { return false };
-                        let last = date::days_in_month(ey, em);
-                        let Some(end) = chrono::NaiveDate::from_ymd_opt(ey, em, last) else { return false };
-                        today >= start && today <= end
-                    }).unwrap_or(0),
+                    "current" => budgets
+                        .iter()
+                        .position(|b| {
+                            let Some((sy, sm)) = parse_month_year(&b.start) else {
+                                return false;
+                            };
+                            let Some((ey, em)) = parse_month_year(&b.end) else {
+                                return false;
+                            };
+                            let Some(start) = chrono::NaiveDate::from_ymd_opt(sy, sm, 1) else {
+                                return false;
+                            };
+                            let last = date::days_in_month(ey, em);
+                            let Some(end) = chrono::NaiveDate::from_ymd_opt(ey, em, last) else {
+                                return false;
+                            };
+                            today >= start && today <= end
+                        })
+                        .unwrap_or(0),
                     "prev" | "previous" => 1,
                     "next" => {
                         // budgets is sorted descending, so rposition finds the nearest future start
-                        budgets.iter().rposition(|b| {
-                            let Some((sy, sm)) = parse_month_year(&b.start) else { return false };
-                            let Some(start) = chrono::NaiveDate::from_ymd_opt(sy, sm, 1) else { return false };
-                            start > today
-                        }).unwrap_or_else(|| {
-                            eprintln!("Error: no time budget defined for the future.");
-                            std::process::exit(1);
-                        })
-                    },
+                        budgets
+                            .iter()
+                            .rposition(|b| {
+                                let Some((sy, sm)) = parse_month_year(&b.start) else {
+                                    return false;
+                                };
+                                let Some(start) = chrono::NaiveDate::from_ymd_opt(sy, sm, 1) else {
+                                    return false;
+                                };
+                                start > today
+                            })
+                            .unwrap_or_else(|| {
+                                eprintln!("Error: no time budget defined for the future.");
+                                std::process::exit(1);
+                            })
+                    }
                     s => {
-                        let n: usize = s.parse().map_err(|_| std::io::Error::new(
-                            std::io::ErrorKind::InvalidInput,
-                            format!("Invalid --id value: '{s}'"),
-                        ))?;
+                        let n: usize = s.parse().map_err(|_| {
+                            std::io::Error::new(
+                                std::io::ErrorKind::InvalidInput,
+                                format!("Invalid --id value: '{s}'"),
+                            )
+                        })?;
                         if n == 0 {
                             return Err(Box::new(std::io::Error::new(
-                                std::io::ErrorKind::InvalidInput, "ID must be >= 1",
+                                std::io::ErrorKind::InvalidInput,
+                                "ID must be >= 1",
                             )));
                         }
                         n - 1
                     }
                 };
-                let budget = budgets.get(idx).copied().ok_or_else(|| std::io::Error::new(
-                    std::io::ErrorKind::NotFound,
-                    format!("No budget at position {}", idx + 1),
-                ))?;
-
-                let (start_year, start_month) = parse_month_year(&budget.start).ok_or_else(|| {
-                    std::io::Error::new(std::io::ErrorKind::InvalidInput, "Invalid budget start")
+                let budget = budgets.get(idx).copied().ok_or_else(|| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::NotFound,
+                        format!("No budget at position {}", idx + 1),
+                    )
                 })?;
+
+                let (start_year, start_month) =
+                    parse_month_year(&budget.start).ok_or_else(|| {
+                        std::io::Error::new(
+                            std::io::ErrorKind::InvalidInput,
+                            "Invalid budget start",
+                        )
+                    })?;
                 let (end_year, end_month) = parse_month_year(&budget.end).ok_or_else(|| {
                     std::io::Error::new(std::io::ErrorKind::InvalidInput, "Invalid budget end")
                 })?;
 
                 let budget_start = chrono::NaiveDate::from_ymd_opt(start_year, start_month, 1)
-                    .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "Invalid budget start date"))?;
+                    .ok_or_else(|| {
+                        std::io::Error::new(
+                            std::io::ErrorKind::InvalidInput,
+                            "Invalid budget start date",
+                        )
+                    })?;
                 let last_day = date::days_in_month(end_year, end_month);
                 let budget_end = chrono::NaiveDate::from_ymd_opt(end_year, end_month, last_day)
-                    .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "Invalid budget end date"))?;
+                    .ok_or_else(|| {
+                        std::io::Error::new(
+                            std::io::ErrorKind::InvalidInput,
+                            "Invalid budget end date",
+                        )
+                    })?;
 
                 let start_iso = format!("{:04}-{:02}-01T00:00:00Z", start_year, start_month);
                 let end_iso = format!("{:04}-{:02}-{:02}T23:59:59Z", end_year, end_month, last_day);
 
-                let project_id = cfg.general.work_project_id.as_deref().ok_or_else(|| {
-                    std::io::Error::new(
-                        std::io::ErrorKind::NotFound,
-                        "'work_project_id' is not set in [general] section of config.toml",
-                    )
-                })?.to_string();
+                let project_id = cfg
+                    .general
+                    .work_project_id
+                    .as_deref()
+                    .ok_or_else(|| {
+                        std::io::Error::new(
+                            std::io::ErrorKind::NotFound,
+                            "'work_project_id' is not set in [general] section of config.toml",
+                        )
+                    })?
+                    .to_string();
 
-                let time_off = cfg.time_off_dates()
+                let time_off = cfg
+                    .time_off_dates()
                     .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
 
                 let user = api::get_user(&client).await?;
                 let entries = api::get_time_entries(
-                    &client, &user.default_workspace, &user.id,
-                    Some(&project_id), &start_iso, &end_iso,
-                ).await?;
+                    &client,
+                    &user.default_workspace,
+                    &user.id,
+                    Some(&project_id),
+                    &start_iso,
+                    &end_iso,
+                )
+                .await?;
 
                 let total_secs: i64 = entries.iter().filter_map(entry_duration).sum();
 
                 // All time-off days within the budget period.
-                let time_off_in_budget = time_off.iter()
+                let time_off_in_budget = time_off
+                    .iter()
                     .filter(|d| **d >= budget_start && **d <= budget_end)
                     .count() as u32;
 
                 // Remaining workdays from tomorrow to budget end, excluding time-off and holidays.
                 let remaining_start = (today + chrono::Duration::days(1)).max(budget_start);
-                let (remaining_workdays, raw_remaining_weekdays, remaining_time_off_days, remaining_holiday_days) = {
+                let (
+                    remaining_workdays,
+                    raw_remaining_weekdays,
+                    remaining_time_off_days,
+                    remaining_holiday_days,
+                ) = {
                     let mut d = remaining_start;
                     let (mut count, mut raw, mut off, mut hol) = (0u32, 0u32, 0u32, 0u32);
                     while d <= budget_end {
@@ -566,7 +698,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let remaining_secs = remaining_workdays as i64 * 8 * 3600;
                 let budget_secs = budget.hours as i64 * 3600;
 
-                let time_off_future = time_off.iter()
+                let time_off_future = time_off
+                    .iter()
                     .filter(|d| **d > today && **d >= budget_start && **d <= budget_end)
                     .count() as u32;
 
@@ -574,40 +707,72 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let overflow_days = overflow_secs as f64 / (8.0 * 3600.0);
 
                 let sep = "─".repeat(52);
-                println!("Budget: {} – {}  ({}h)", fmt_month_year(&budget.start), fmt_month_year(&budget.end), budget.hours);
+                println!(
+                    "Budget: {} – {}  ({}h)",
+                    fmt_month_year(&budget.start),
+                    fmt_month_year(&budget.end),
+                    budget.hours
+                );
                 println!("{sep}");
                 let logged_days = total_secs as f64 / (8.0 * 3600.0);
-                println!("{:<10}{}  (~{:.1} workdays)", "Logged:", date::format_duration(total_secs), logged_days);
+                println!(
+                    "{:<10}{}  (~{:.1} workdays)",
+                    "Logged:",
+                    date::format_duration(total_secs),
+                    logged_days
+                );
                 if remaining_workdays == 0 {
                     println!("{:<10}None", "Planned:");
                 } else {
                     let detail = match (remaining_time_off_days, remaining_holiday_days) {
                         (0, 0) => String::new(),
-                        (k, 0) => format!(" ({raw_remaining_weekdays} weekdays, minus {k} days off)"),
-                        (0, i) => format!(" ({raw_remaining_weekdays} weekdays, minus {i} public holidays)"),
-                        (k, i) => format!(" ({raw_remaining_weekdays} weekdays, minus {k} days off and {i} public holidays)"),
+                        (k, 0) => {
+                            format!(" ({raw_remaining_weekdays} weekdays, minus {k} days off)")
+                        }
+                        (0, i) => format!(
+                            " ({raw_remaining_weekdays} weekdays, minus {i} public holidays)"
+                        ),
+                        (k, i) => format!(
+                            " ({raw_remaining_weekdays} weekdays, minus {k} days off and {i} public holidays)"
+                        ),
                     };
-                    println!("{:<10}{} workdays{}", "Planned:", remaining_workdays, detail);
+                    println!(
+                        "{:<10}{} workdays{}",
+                        "Planned:", remaining_workdays, detail
+                    );
                 }
                 let time_off_str = if time_off_future == time_off_in_budget {
                     format!("{} workdays", time_off_in_budget)
                 } else {
-                    format!("{} workdays ({} in the future :-)", time_off_in_budget, time_off_future)
+                    format!(
+                        "{} workdays ({} in the future :-)",
+                        time_off_in_budget, time_off_future
+                    )
                 };
                 println!("{:<10}{}", "Time off:", time_off_str);
-                println!("{:<10}{}  (~{:.1} workdays)", "Overflow:", date::format_duration(overflow_secs), overflow_days);
+                println!(
+                    "{:<10}{}  (~{:.1} workdays)",
+                    "Overflow:",
+                    date::format_duration(overflow_secs),
+                    overflow_days
+                );
             }
         }
 
         Command::Summary { period } => {
             let period = date::resolve(period.month.as_deref(), period.year)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
-            let project_id = cfg.general.work_project_id.as_deref().ok_or_else(|| {
-                std::io::Error::new(
-                    std::io::ErrorKind::NotFound,
-                    "'work_project_id' is not set in [general] section of config.toml",
-                )
-            })?.to_string();
+            let project_id = cfg
+                .general
+                .work_project_id
+                .as_deref()
+                .ok_or_else(|| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::NotFound,
+                        "'work_project_id' is not set in [general] section of config.toml",
+                    )
+                })?
+                .to_string();
             let user = api::get_user(&client).await?;
             let entries = api::get_time_entries(
                 &client,
@@ -625,7 +790,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
             let mut total_secs: i64 = 0;
             for entry in &entries {
-                let Some(secs) = entry_duration(entry) else { continue };
+                let Some(secs) = entry_duration(entry) else {
+                    continue;
+                };
                 total_secs += secs;
 
                 let date = date::format_date_local(&entry.time_interval.start, tz);
@@ -639,7 +806,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .max()
                 .unwrap_or(0);
 
-            let time_off = cfg.time_off_dates()
+            let time_off = cfg
+                .time_off_dates()
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
             let remaining_workdays = (last_worked_day + 1
                 ..=date::days_in_month(period.year, period.month))
@@ -655,12 +823,22 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let remaining_secs = remaining_workdays as i64 * 8 * 3600;
 
             println!("{sep}");
-            println!("Worked:    {:<10}  ({} entries)", date::format_duration(total_secs), entries.len());
+            println!(
+                "Worked:    {:<10}  ({} entries)",
+                date::format_duration(total_secs),
+                entries.len()
+            );
             if remaining_workdays == 0 {
                 println!("Remaining: None");
             } else {
-                println!("Remaining: {:<10}  ({remaining_workdays} workdays × 8h)", date::format_duration(remaining_secs));
-                println!("Estimated: {}", date::format_duration(total_secs + remaining_secs));
+                println!(
+                    "Remaining: {:<10}  ({remaining_workdays} workdays × 8h)",
+                    date::format_duration(remaining_secs)
+                );
+                println!(
+                    "Estimated: {}",
+                    date::format_duration(total_secs + remaining_secs)
+                );
             }
         }
 
@@ -670,8 +848,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         Command::MirrorKimai { period, dry_run } => {
-            let period = date::resolve(Some(period.month.as_deref().unwrap_or("last")), period.year)
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+            let period =
+                date::resolve(Some(period.month.as_deref().unwrap_or("last")), period.year)
+                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
             let work_project_id = cfg.general.work_project_id.as_deref().ok_or_else(|| {
                 std::io::Error::new(
                     std::io::ErrorKind::NotFound,
@@ -684,8 +863,18 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     "No [kimai] section found in config.toml",
                 )
             })?;
-            let kimai = kimai::client::KimaiClient::new(&kimai_cfg.url, require_env("KIMAI_API_TOKEN")?);
-            mirror::run(&client, &kimai, kimai_cfg, work_project_id, &period, tz, dry_run).await?;
+            let kimai =
+                kimai::client::KimaiClient::new(&kimai_cfg.url, require_env("KIMAI_API_TOKEN")?);
+            mirror::run(
+                &client,
+                &kimai,
+                kimai_cfg,
+                work_project_id,
+                &period,
+                tz,
+                dry_run,
+            )
+            .await?;
         }
 
         Command::CreateConfig => unreachable!(),

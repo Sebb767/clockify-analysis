@@ -79,11 +79,17 @@ pub fn plan<'a>(desired: Vec<Slot>, existing: &'a [Timesheet], activity: u64) ->
     }
     delete.sort_by_key(|s| parse_kimai_time(&s.begin));
     remaining.sort_by_key(|s| s.begin);
-    Plan { keep, delete, create: remaining }
+    Plan {
+        keep,
+        delete,
+        create: remaining,
+    }
 }
 
 fn local(secs: i64, tz: Tz) -> DateTime<Tz> {
-    DateTime::from_timestamp(secs, 0).unwrap_or_default().with_timezone(&tz)
+    DateTime::from_timestamp(secs, 0)
+        .unwrap_or_default()
+        .with_timezone(&tz)
 }
 
 fn describe_slot(slot: &Slot, tz: Tz) -> String {
@@ -91,7 +97,11 @@ fn describe_slot(slot: &Slot, tz: Tz) -> String {
         "{}–{}  {}",
         local(slot.begin, tz).format("%Y-%m-%d %H:%M"),
         local(slot.end, tz).format("%H:%M"),
-        if slot.description.is_empty() { "(no description)" } else { &slot.description },
+        if slot.description.is_empty() {
+            "(no description)"
+        } else {
+            &slot.description
+        },
     )
 }
 
@@ -106,7 +116,11 @@ fn describe_sheet(sheet: &Timesheet, tz: Tz) -> String {
         "{}–{}  {}  (Kimai #{}{})",
         fmt(Some(&sheet.begin), "%Y-%m-%d %H:%M"),
         fmt(sheet.end.as_deref(), "%H:%M"),
-        if desc.is_empty() { "(no description)" } else { &desc },
+        if desc.is_empty() {
+            "(no description)"
+        } else {
+            &desc
+        },
         sheet.id,
         if sheet.exported { ", exported" } else { "" },
     )
@@ -133,7 +147,11 @@ pub async fn run(
 ) -> Result<()> {
     // Month bounds in local time.
     let first = NaiveDate::from_ymd_opt(period.year, period.month, 1).ok_or("Invalid month")?;
-    let (ny, nm, _) = date::next_day(period.year, period.month, date::days_in_month(period.year, period.month));
+    let (ny, nm, _) = date::next_day(
+        period.year,
+        period.month,
+        date::days_in_month(period.year, period.month),
+    );
     let next_first = NaiveDate::from_ymd_opt(ny, nm, 1).ok_or("Invalid month")?;
     let (start_local, start_utc) = local_midnight(first, tz)?;
     let (end_local, end_utc) = local_midnight(next_first, tz)?;
@@ -154,11 +172,18 @@ pub async fn run(
 
     let mut desired = Vec::new();
     for entry in &entries {
-        let Some(begin) = date::parse_iso_to_secs(&entry.time_interval.start) else { continue };
+        let Some(begin) = date::parse_iso_to_secs(&entry.time_interval.start) else {
+            continue;
+        };
         if !in_month(begin) {
             continue;
         }
-        let Some(end) = entry.time_interval.end.as_deref().and_then(date::parse_iso_to_secs) else {
+        let Some(end) = entry
+            .time_interval
+            .end
+            .as_deref()
+            .and_then(date::parse_iso_to_secs)
+        else {
             eprintln!(
                 "Warning: skipping running Clockify entry started {} ('{}')",
                 local(begin, tz).format("%Y-%m-%d %H:%M"),
@@ -266,7 +291,13 @@ pub async fn run(
 mod tests {
     use super::*;
 
-    fn sheet(id: u64, begin: &str, end: Option<&str>, desc: Option<&str>, activity: u64) -> Timesheet {
+    fn sheet(
+        id: u64,
+        begin: &str,
+        end: Option<&str>,
+        desc: Option<&str>,
+        activity: u64,
+    ) -> Timesheet {
         Timesheet {
             id,
             begin: begin.into(),
@@ -304,10 +335,28 @@ mod tests {
     #[test]
     fn diffs_by_content() {
         let existing = vec![
-            sheet(1, "2026-11-03T09:00:00+0100", Some("2026-11-03T12:00:00+0100"), Some("A"), 7),
-            sheet(2, "2026-11-03T13:00:00+0100", Some("2026-11-03T17:00:00+0100"), Some("B"), 7),
+            sheet(
+                1,
+                "2026-11-03T09:00:00+0100",
+                Some("2026-11-03T12:00:00+0100"),
+                Some("A"),
+                7,
+            ),
+            sheet(
+                2,
+                "2026-11-03T13:00:00+0100",
+                Some("2026-11-03T17:00:00+0100"),
+                Some("B"),
+                7,
+            ),
             // Same as desired but wrong activity.
-            sheet(3, "2026-11-04T09:00:00+0100", Some("2026-11-04T10:00:00+0100"), None, 9),
+            sheet(
+                3,
+                "2026-11-04T09:00:00+0100",
+                Some("2026-11-04T10:00:00+0100"),
+                None,
+                9,
+            ),
             // Running.
             sheet(4, "2026-11-05T09:00:00+0100", None, Some("C"), 7),
         ];
@@ -318,7 +367,10 @@ mod tests {
         ];
         let p = plan(desired, &existing, 7);
         assert_eq!(p.keep, 1);
-        assert_eq!(p.delete.iter().map(|s| s.id).collect::<Vec<_>>(), vec![2, 3, 4]);
+        assert_eq!(
+            p.delete.iter().map(|s| s.id).collect::<Vec<_>>(),
+            vec![2, 3, 4]
+        );
         assert_eq!(
             p.create,
             vec![
@@ -331,8 +383,20 @@ mod tests {
     #[test]
     fn duplicates_are_matched_one_to_one() {
         let existing = vec![
-            sheet(1, "2026-11-03T09:00:00+0100", Some("2026-11-03T10:00:00+0100"), Some("A"), 7),
-            sheet(2, "2026-11-03T09:00:00+0100", Some("2026-11-03T10:00:00+0100"), Some("A"), 7),
+            sheet(
+                1,
+                "2026-11-03T09:00:00+0100",
+                Some("2026-11-03T10:00:00+0100"),
+                Some("A"),
+                7,
+            ),
+            sheet(
+                2,
+                "2026-11-03T09:00:00+0100",
+                Some("2026-11-03T10:00:00+0100"),
+                Some("A"),
+                7,
+            ),
         ];
         let desired = vec![slot("2026-11-03T08:00:00Z", "2026-11-03T09:00:00Z", "A")];
         let p = plan(desired, &existing, 7);
@@ -343,7 +407,13 @@ mod tests {
 
     #[test]
     fn identical_state_is_noop() {
-        let existing = vec![sheet(1, "2026-11-03T09:00:00+0100", Some("2026-11-03T10:00:00+0100"), Some(" A "), 7)];
+        let existing = vec![sheet(
+            1,
+            "2026-11-03T09:00:00+0100",
+            Some("2026-11-03T10:00:00+0100"),
+            Some(" A "),
+            7,
+        )];
         let desired = vec![slot("2026-11-03T08:00:00Z", "2026-11-03T09:00:00Z", "A")];
         let p = plan(desired, &existing, 7);
         assert_eq!((p.keep, p.delete.len(), p.create.len()), (1, 0, 0));

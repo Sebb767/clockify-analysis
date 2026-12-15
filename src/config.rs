@@ -26,7 +26,6 @@ pub struct Kimai {
     pub user_id: Option<u64>,
 }
 
-
 impl Config {
     /// Returns all time-off dates across all configured years as a flat set.
     pub fn time_off_dates(&self) -> Result<HashSet<NaiveDate>, String> {
@@ -184,6 +183,8 @@ pub fn load() -> Result<Config, Box<dyn std::error::Error>> {
         return Ok(toml::from_str(&std::fs::read_to_string(path)?)?);
     }
 
-    eprintln!("Warning: no config.toml found. You can create one with the 'create-config' command.");
+    eprintln!(
+        "Warning: no config.toml found. You can create one with the 'create-config' command."
+    );
     Ok(Config::default())
 }

@@ -6,7 +6,11 @@ use chrono::{DateTime, Timelike};
 use chrono_tz::Tz;
 
 use crate::{
-    clockify::{api, client::ClockifyClient, types::{NewTimeEntry, TimeEntry}},
+    clockify::{
+        api,
+        client::ClockifyClient,
+        types::{NewTimeEntry, TimeEntry},
+    },
     config::Config,
     date,
 };
@@ -36,7 +40,11 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
     };
     let description = opts.description.as_deref().unwrap_or("").trim().to_string();
 
-    let project_key = if opts.is_break { "pause_project_id" } else { "work_project_id" };
+    let project_key = if opts.is_break {
+        "pause_project_id"
+    } else {
+        "work_project_id"
+    };
     let project_id = if opts.is_break {
         cfg.general.pause_project_id.as_deref()
     } else {
@@ -49,7 +57,12 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
     let user = api::get_user(client).await?;
     let (day_start, day_end) = day_bounds(year, month, day_n, tz)?;
     let existing = api::get_time_entries(
-        client, &user.default_workspace, &user.id, None, &day_start, &day_end,
+        client,
+        &user.default_workspace,
+        &user.id,
+        None,
+        &day_start,
+        &day_end,
     )
     .await?;
 
@@ -89,7 +102,9 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
 
     let mut violations = validate(start_min, duration, opts.is_break, &description);
     if !date::is_workday(year, month, day_n) {
-        violations.push(format!("{year:04}-{month:02}-{day_n:02} is not a workday (Mon–Fri)"));
+        violations.push(format!(
+            "{year:04}-{month:02}-{day_n:02} is not a workday (Mon–Fri)"
+        ));
     }
 
     // Overlap check against existing entries.
@@ -97,7 +112,11 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
     let ne = date::parse_iso_to_secs(&end_iso).unwrap();
     for ex in &existing {
         let es = date::parse_iso_to_secs(&ex.time_interval.start);
-        let ee = ex.time_interval.end.as_deref().and_then(date::parse_iso_to_secs);
+        let ee = ex
+            .time_interval
+            .end
+            .as_deref()
+            .and_then(date::parse_iso_to_secs);
         if let (Some(es), Some(ee)) = (es, ee)
             && ns < ee
             && ne > es
@@ -106,7 +125,9 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
                 "overlaps with existing entry '{}' ({}–{})",
                 ex.description.as_deref().unwrap_or("(no description)"),
                 date::format_time_local(&ex.time_interval.start, tz),
-                ex.time_interval.end.as_deref()
+                ex.time_interval
+                    .end
+                    .as_deref()
                     .map(|s| date::format_time_local(s, tz))
                     .unwrap_or_else(|| "?".into()),
             ));
@@ -134,14 +155,23 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
     println!(
         "Created {}: {} {year:04}-{month:02}-{day_n:02} ({}–{})",
         if opts.is_break { "break" } else { "entry" },
-        if description.is_empty() { "(no description)" } else { &description },
+        if description.is_empty() {
+            "(no description)"
+        } else {
+            &description
+        },
         date::format_time_local(&start_iso, tz),
         date::format_time_local(&end_iso, tz),
     );
 
     // Creating an entry invalidates its cached day, so this fetch includes it.
     let mut entries = api::get_time_entries(
-        client, &user.default_workspace, &user.id, None, &day_start, &day_end,
+        client,
+        &user.default_workspace,
+        &user.id,
+        None,
+        &day_start,
+        &day_end,
     )
     .await?;
     println!();
@@ -161,7 +191,12 @@ pub async fn show(client: &ClockifyClient, cfg: &Config, tz: Tz, day: &str) -> R
     let user = api::get_user(client).await?;
     let (day_start, day_end) = day_bounds(year, month, day_n, tz)?;
     let mut entries = api::get_time_entries(
-        client, &user.default_workspace, &user.id, None, &day_start, &day_end,
+        client,
+        &user.default_workspace,
+        &user.id,
+        None,
+        &day_start,
+        &day_end,
     )
     .await?;
     if entries.is_empty() {
@@ -199,14 +234,19 @@ fn print_day(
 ) {
     entries.sort_by_key(|e| date::parse_iso_to_secs(&e.time_interval.start).unwrap_or(0));
     let styled = std::io::stdout().is_terminal();
-    let in_project = |e: &TimeEntry, id: Option<&str>| id.is_some() && e.project_id.as_deref() == id;
+    let in_project =
+        |e: &TimeEntry, id: Option<&str>| id.is_some() && e.project_id.as_deref() == id;
 
     let mut work_secs = 0;
     let mut pause_secs = 0;
     let mut prev_end: Option<(i64, &str)> = None;
     for e in entries.iter() {
         let start = date::parse_iso_to_secs(&e.time_interval.start);
-        let end = e.time_interval.end.as_deref().and_then(date::parse_iso_to_secs);
+        let end = e
+            .time_interval
+            .end
+            .as_deref()
+            .and_then(date::parse_iso_to_secs);
         if let (Some((pe, pe_iso)), Some(s)) = (prev_end, start)
             && s > pe
         {
@@ -239,15 +279,21 @@ fn print_day(
         let description = if is_pause {
             "(pause)"
         } else {
-            e.description.as_deref().filter(|d| !d.is_empty()).unwrap_or("(no description)")
+            e.description
+                .as_deref()
+                .filter(|d| !d.is_empty())
+                .unwrap_or("(no description)")
         };
         let line = format!(
             "{}–{}  {:<9}  {}",
             date::format_time_local(&e.time_interval.start, tz),
-            e.time_interval.end.as_deref()
+            e.time_interval
+                .end
+                .as_deref()
                 .map(|s| date::format_time_local(s, tz))
                 .unwrap_or_else(|| "now".into()),
-            secs.map(date::format_duration).unwrap_or_else(|| "running".into()),
+            secs.map(date::format_duration)
+                .unwrap_or_else(|| "running".into()),
             description,
         );
         let mut codes = Vec::new();
@@ -276,16 +322,28 @@ fn validate(start_min: u32, duration: u32, is_break: bool, description: &str) ->
     let fmt = |min: u32| format!("{:02}:{:02}", min / 60, min % 60);
     let mut v = Vec::new();
     if !duration.is_multiple_of(DURATION_STEP_MIN) {
-        v.push(format!("duration {duration}m is not a multiple of {DURATION_STEP_MIN}m"));
+        v.push(format!(
+            "duration {duration}m is not a multiple of {DURATION_STEP_MIN}m"
+        ));
     }
     if duration > MAX_DURATION_MIN {
-        v.push(format!("duration {duration}m exceeds the maximum of {MAX_DURATION_MIN}m"));
+        v.push(format!(
+            "duration {duration}m exceeds the maximum of {MAX_DURATION_MIN}m"
+        ));
     }
     if start_min < EARLIEST_START_MIN {
-        v.push(format!("start {} is before {}", fmt(start_min), fmt(EARLIEST_START_MIN)));
+        v.push(format!(
+            "start {} is before {}",
+            fmt(start_min),
+            fmt(EARLIEST_START_MIN)
+        ));
     }
     if start_min + duration > LATEST_END_MIN {
-        v.push(format!("end {} is after {}", fmt(start_min + duration), fmt(LATEST_END_MIN)));
+        v.push(format!(
+            "end {} is after {}",
+            fmt(start_min + duration),
+            fmt(LATEST_END_MIN)
+        ));
     }
     match (is_break, description.is_empty()) {
         (true, false) => v.push("breaks must have an empty description".into()),

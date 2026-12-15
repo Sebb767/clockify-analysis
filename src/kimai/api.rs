@@ -46,7 +46,10 @@ pub async fn get_timesheets(
     Ok(all)
 }
 
-pub async fn create_timesheet(client: &KimaiClient, sheet: &NewTimesheet) -> Result<CreatedTimesheet> {
+pub async fn create_timesheet(
+    client: &KimaiClient,
+    sheet: &NewTimesheet,
+) -> Result<CreatedTimesheet> {
     Ok(client.post("/timesheets", sheet).await?.json().await?)
 }
 

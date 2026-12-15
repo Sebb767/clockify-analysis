@@ -101,19 +101,33 @@ struct Store<'a> {
 
 impl<'a> Store<'a> {
     fn new(client: &'a ClockifyClient, workspace_id: &'a str, user_id: &'a str) -> Self {
-        Self { client, workspace_id, user_id, months: BTreeMap::new(), dirty: HashSet::new(), recorded: Vec::new() }
+        Self {
+            client,
+            workspace_id,
+            user_id,
+            months: BTreeMap::new(),
+            dirty: HashSet::new(),
+            recorded: Vec::new(),
+        }
     }
 
     fn key(&self, (year, month): MonthKey) -> String {
-        format!("{}_{}_{year:04}-{month:02}", self.workspace_id, self.user_id)
+        format!(
+            "{}_{}_{year:04}-{month:02}",
+            self.workspace_id, self.user_id
+        )
     }
 
     /// Loads a month from disk if needed. Unreadable months start empty.
     fn month(&mut self, key: MonthKey) -> &mut Month {
         if !self.months.contains_key(&key) {
-            let month = cache::load(self.client.cache_scope(), cache::TIME_ENTRIES, &self.key(key))
-                .and_then(|json| serde_json::from_str(&json).ok())
-                .unwrap_or_default();
+            let month = cache::load(
+                self.client.cache_scope(),
+                cache::TIME_ENTRIES,
+                &self.key(key),
+            )
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default();
             self.months.insert(key, month);
         }
         self.months.get_mut(&key).unwrap()
@@ -128,7 +142,13 @@ impl<'a> Store<'a> {
 
     /// Replaces the cached contents of `[first, last]` with `entries` (those outside the
     /// range are ignored) and marks these days as fetched at `now`.
-    fn record(&mut self, first: NaiveDate, last: NaiveDate, entries: Vec<TimeEntry>, now: DateTime<Utc>) {
+    fn record(
+        &mut self,
+        first: NaiveDate,
+        last: NaiveDate,
+        entries: Vec<TimeEntry>,
+        now: DateTime<Utc>,
+    ) {
         let in_range = |d: Option<NaiveDate>| d.is_some_and(|d| first <= d && d <= last);
         self.recorded.push((first, last));
         for day in days(first, last) {
@@ -154,7 +174,12 @@ impl<'a> Store<'a> {
     fn save(&mut self) {
         for key in std::mem::take(&mut self.dirty) {
             if let Ok(json) = serde_json::to_string(&self.months[&key]) {
-                cache::write(self.client.cache_scope(), cache::TIME_ENTRIES, &self.key(key), &json);
+                cache::write(
+                    self.client.cache_scope(),
+                    cache::TIME_ENTRIES,
+                    &self.key(key),
+                    &json,
+                );
             }
         }
     }
@@ -163,7 +188,9 @@ impl<'a> Store<'a> {
     fn into_entries(mut self, first: NaiveDate, last: NaiveDate) -> Vec<TimeEntry> {
         let mut keys: Vec<MonthKey> = days(first, last).map(month_of).collect();
         keys.dedup();
-        keys.into_iter().flat_map(|k| std::mem::take(&mut self.month(k).entries)).collect()
+        keys.into_iter()
+            .flat_map(|k| std::mem::take(&mut self.month(k).entries))
+            .collect()
     }
 }
 
@@ -175,9 +202,15 @@ async fn fetch_days(
     now: DateTime<Utc>,
 ) -> Result<()> {
     let (entries, requests) = api::fetch_time_entries(
-        store.client, store.workspace_id, store.user_id,
+        store.client,
+        store.workspace_id,
+        store.user_id,
         Some(&midnight(first).format(ISO_FMT).to_string()),
-        Some(&midnight(last + TimeDelta::days(1)).format(ISO_FMT).to_string()),
+        Some(
+            &midnight(last + TimeDelta::days(1))
+                .format(ISO_FMT)
+                .to_string(),
+        ),
         false,
     )
     .await?;
@@ -212,7 +245,10 @@ fn plan(missing: &[NaiveDate], today: NaiveDate) -> Option<Plan> {
     if missing.iter().all(|&d| age(d, today) == Age::Fresh) {
         Some(Plan::Days(first, last))
     } else {
-        Some(Plan::Latest { floor: first, last: last.max(today) })
+        Some(Plan::Latest {
+            floor: first,
+            last: last.max(today),
+        })
     }
 }
 
@@ -225,9 +261,15 @@ async fn fetch_latest(
     now: DateTime<Utc>,
 ) -> Result<NaiveDate> {
     let (entries, requests) = api::fetch_time_entries(
-        store.client, store.workspace_id, store.user_id,
+        store.client,
+        store.workspace_id,
+        store.user_id,
         None,
-        Some(&midnight(last + TimeDelta::days(1)).format(ISO_FMT).to_string()),
+        Some(
+            &midnight(last + TimeDelta::days(1))
+                .format(ISO_FMT)
+                .to_string(),
+        ),
         true,
     )
     .await?;
@@ -260,7 +302,10 @@ pub async fn get_time_entries(
     }
     let now = Utc::now();
     let today = now.date_naive();
-    let (first, last) = (start.date_naive(), (end - TimeDelta::seconds(1)).date_naive());
+    let (first, last) = (
+        start.date_naive(),
+        (end - TimeDelta::seconds(1)).date_naive(),
+    );
 
     let mut store = Store::new(client, workspace_id, user_id);
     let missing: Vec<NaiveDate> = days(first, last)
@@ -285,7 +330,12 @@ pub async fn get_time_entries(
         verbose!("Time entries {}: from cache", describe(a, b, today));
     }
 
-    Ok(select(store.into_entries(first, last), start, end, project_id))
+    Ok(select(
+        store.into_entries(first, last),
+        start,
+        end,
+        project_id,
+    ))
 }
 
 /// Entries starting in `[start, end)` of the given project, without duplicates,
@@ -349,7 +399,11 @@ fn describe(first: NaiveDate, last: NaiveDate, today: NaiveDate) -> String {
     if first == last {
         first.format("%Y-%m-%d").to_string()
     } else {
-        format!("{} to {}", first.format("%Y-%m-%d"), last.format("%Y-%m-%d"))
+        format!(
+            "{} to {}",
+            first.format("%Y-%m-%d"),
+            last.format("%Y-%m-%d")
+        )
     }
 }
 
@@ -422,14 +476,28 @@ mod tests {
             ],
             now,
         );
-        store.record(d("2026-11-02"), d("2026-11-02"), vec![entry("c", "2026-11-02T11:00:00Z")], now);
+        store.record(
+            d("2026-11-02"),
+            d("2026-11-02"),
+            vec![entry("c", "2026-11-02T11:00:00Z")],
+            now,
+        );
 
-        assert_eq!(store.months[&(2026, 10)].fetched.keys().collect::<Vec<_>>(), vec![&31]);
-        assert_eq!(store.months[&(2026, 11)].fetched.keys().collect::<Vec<_>>(), vec![&1, &2]);
+        assert_eq!(
+            store.months[&(2026, 10)].fetched.keys().collect::<Vec<_>>(),
+            vec![&31]
+        );
+        assert_eq!(
+            store.months[&(2026, 11)].fetched.keys().collect::<Vec<_>>(),
+            vec![&1, &2]
+        );
         assert!(store.is_valid(d("2026-11-01"), now));
         assert!(!store.is_valid(d("2026-11-03"), now));
-        let ids: Vec<String> =
-            store.into_entries(d("2026-10-01"), d("2026-11-30")).into_iter().map(|e| e.id).collect();
+        let ids: Vec<String> = store
+            .into_entries(d("2026-10-01"), d("2026-11-30"))
+            .into_iter()
+            .map(|e| e.id)
+            .collect();
         assert_eq!(ids, vec!["a", "c"]);
     }
 
@@ -443,17 +511,31 @@ mod tests {
         let today = d("2026-11-26");
         assert_eq!(plan(&[], today), None);
         assert_eq!(
-            plan(&[d("2026-11-24"), d("2026-11-25"), d("2026-11-26"), d("2026-11-27")], today),
+            plan(
+                &[
+                    d("2026-11-24"),
+                    d("2026-11-25"),
+                    d("2026-11-26"),
+                    d("2026-11-27")
+                ],
+                today
+            ),
             Some(Plan::Days(d("2026-11-24"), d("2026-11-27")))
         );
         // A stale recent day widens to the newest page, up to at least today.
         assert_eq!(
             plan(&[d("2026-11-20"), d("2026-11-24")], today),
-            Some(Plan::Latest { floor: d("2026-11-20"), last: d("2026-11-26") })
+            Some(Plan::Latest {
+                floor: d("2026-11-20"),
+                last: d("2026-11-26")
+            })
         );
         assert_eq!(
             plan(&[d("2026-10-01"), d("2026-10-31")], today),
-            Some(Plan::Latest { floor: d("2026-10-01"), last: d("2026-11-26") })
+            Some(Plan::Latest {
+                floor: d("2026-10-01"),
+                last: d("2026-11-26")
+            })
         );
     }
 
@@ -462,37 +544,63 @@ mod tests {
         let floor = d("2026-10-01");
         assert_eq!(complete_from(&[], floor), floor);
         // Short page: everything before is empty, including history before `floor`.
-        let short = vec![entry("a", "2026-11-03T10:00:00Z"), entry("b", "2026-09-15T10:00:00Z")];
+        let short = vec![
+            entry("a", "2026-11-03T10:00:00Z"),
+            entry("b", "2026-09-15T10:00:00Z"),
+        ];
         assert_eq!(complete_from(&short, floor), d("2026-09-15"));
         assert_eq!(complete_from(&short[..1], floor), floor);
         // Full page: the oldest day may be partial.
         let full: Vec<TimeEntry> = (0..PAGE_SIZE)
-            .map(|i| entry(&i.to_string(), if i == 0 { "2026-10-05T08:00:00Z" } else { "2026-11-03T10:00:00Z" }))
+            .map(|i| {
+                entry(
+                    &i.to_string(),
+                    if i == 0 {
+                        "2026-10-05T08:00:00Z"
+                    } else {
+                        "2026-11-03T10:00:00Z"
+                    },
+                )
+            })
             .collect();
         assert_eq!(complete_from(&full, floor), d("2026-10-06"));
     }
 
     #[test]
     fn select_filters_range_and_project_and_dedups() {
-        let entries = || vec![
-            with_project(entry("early", "2026-11-02T22:59:59Z"), "p"),
-            with_project(entry("a", "2026-11-02T23:00:00Z"), "p"),
-            with_project(entry("other", "2026-11-03T10:00:00Z"), "q"),
-            with_project(entry("b", "2026-11-03T12:00:00Z"), "p"),
-            with_project(entry("b", "2026-11-03T12:00:00Z"), "p"),
-            with_project(entry("end", "2026-11-03T23:00:00Z"), "p"),
-            entry("bad", "garbage"),
-        ];
+        let entries = || {
+            vec![
+                with_project(entry("early", "2026-11-02T22:59:59Z"), "p"),
+                with_project(entry("a", "2026-11-02T23:00:00Z"), "p"),
+                with_project(entry("other", "2026-11-03T10:00:00Z"), "q"),
+                with_project(entry("b", "2026-11-03T12:00:00Z"), "p"),
+                with_project(entry("b", "2026-11-03T12:00:00Z"), "p"),
+                with_project(entry("end", "2026-11-03T23:00:00Z"), "p"),
+                entry("bad", "garbage"),
+            ]
+        };
         let start = t("2026-11-02T23:00:00Z");
         let end = t("2026-11-03T23:00:00Z");
         let ids = |v: Vec<TimeEntry>| v.into_iter().map(|e| e.id).collect::<Vec<_>>();
-        assert_eq!(ids(select(entries(), start, end, Some("p"))), vec!["b", "a"]);
-        assert_eq!(ids(select(entries(), start, end, None)), vec!["b", "other", "a"]);
+        assert_eq!(
+            ids(select(entries(), start, end, Some("p"))),
+            vec!["b", "a"]
+        );
+        assert_eq!(
+            ids(select(entries(), start, end, None)),
+            vec!["b", "other", "a"]
+        );
     }
 
     #[test]
     fn groups_adjacent_days() {
-        let days = [d("2026-11-01"), d("2026-11-02"), d("2026-11-04"), d("2026-11-30"), d("2026-12-01")];
+        let days = [
+            d("2026-11-01"),
+            d("2026-11-02"),
+            d("2026-11-04"),
+            d("2026-11-30"),
+            d("2026-12-01"),
+        ];
         assert_eq!(
             runs(&days),
             vec![
@@ -529,8 +637,17 @@ mod tests {
     #[test]
     fn describe_is_inclusive_and_capped_at_today() {
         let today = d("2026-12-14");
-        assert_eq!(describe(d("2026-12-01"), d("2026-12-31"), today), "2026-12-01 to 2026-12-14");
-        assert_eq!(describe(d("2026-11-01"), d("2026-11-11"), today), "2026-11-01 to 2026-11-11");
-        assert_eq!(describe(d("2026-12-14"), d("2026-12-14"), today), "2026-12-14");
+        assert_eq!(
+            describe(d("2026-12-01"), d("2026-12-31"), today),
+            "2026-12-01 to 2026-12-14"
+        );
+        assert_eq!(
+            describe(d("2026-11-01"), d("2026-11-11"), today),
+            "2026-11-01 to 2026-11-11"
+        );
+        assert_eq!(
+            describe(d("2026-12-14"), d("2026-12-14"), today),
+            "2026-12-14"
+        );
     }
 }

@@ -13,15 +13,24 @@ const MAX_WAIT: Duration = Duration::from_secs(60);
 #[derive(Debug)]
 pub enum ApiError {
     Http(reqwest::Error),
-    RateLimited { retry_after: Option<Duration>, message: Option<String> },
-    Status { status: StatusCode, body: String },
+    RateLimited {
+        retry_after: Option<Duration>,
+        message: Option<String>,
+    },
+    Status {
+        status: StatusCode,
+        body: String,
+    },
 }
 
 impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ApiError::Http(e) => write!(f, "HTTP request failed: {e}"),
-            ApiError::RateLimited { retry_after, message } => {
+            ApiError::RateLimited {
+                retry_after,
+                message,
+            } => {
                 write!(f, "Clockify API rate limit exceeded (HTTP 429)")?;
                 if let Some(d) = retry_after {
                     write!(f, ", retry after {}s", d.as_secs())?;
@@ -61,7 +70,12 @@ impl ClockifyClient {
     pub fn new(api_key: String, use_cache: bool) -> Self {
         let cache_scope = crate::cache::scope_for_api_key(&api_key);
         crate::cache::clear(&cache_scope, crate::cache::LEGACY_TIME_ENTRIES);
-        Self { http: Client::new(), cache_scope, api_key, use_cache }
+        Self {
+            http: Client::new(),
+            cache_scope,
+            api_key,
+            use_cache,
+        }
     }
 
     /// Whether cached responses may be read. Fresh responses are cached either way.
@@ -92,8 +106,12 @@ impl ClockifyClient {
         path: &str,
         body: &B,
     ) -> Result<Response, ApiError> {
-        self.send(self.http.post(format!("{REPORTS_BASE_URL}{path}")).json(body))
-            .await
+        self.send(
+            self.http
+                .post(format!("{REPORTS_BASE_URL}{path}"))
+                .json(body),
+        )
+        .await
     }
 
     /// Sends the request, retrying with backoff on HTTP 429.
@@ -124,7 +142,10 @@ impl ClockifyClient {
                 let hourly = message.as_deref().is_some_and(|m| m.contains("per hour"));
                 let wait = retry_after.unwrap_or(Duration::from_secs(1 << attempt));
                 if hourly || attempt >= MAX_RETRIES || wait > MAX_WAIT {
-                    return Err(ApiError::RateLimited { retry_after, message });
+                    return Err(ApiError::RateLimited {
+                        retry_after,
+                        message,
+                    });
                 }
                 attempt += 1;
                 eprintln!(
@@ -137,7 +158,10 @@ impl ClockifyClient {
 
             let mut body = response.text().await.unwrap_or_default();
             if body.len() > 500 {
-                let cut = (0..=500).rev().find(|&i| body.is_char_boundary(i)).unwrap_or(0);
+                let cut = (0..=500)
+                    .rev()
+                    .find(|&i| body.is_char_boundary(i))
+                    .unwrap_or(0);
                 body.truncate(cut);
                 body.push('…');
             }
