@@ -1,4 +1,6 @@
-use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc, Weekday};
+use chrono::{
+    DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc, Weekday,
+};
 use chrono_tz::Tz;
 
 // --- YearMonth ---------------------------------------------------------------
@@ -153,20 +155,34 @@ pub fn local_to_utc_iso(
     tz: Tz,
 ) -> Result<String, String> {
     let naive = NaiveDateTime::new(
-        NaiveDate::from_ymd_opt(year, month, day)
-            .ok_or_else(|| format!("Invalid date: {year:04}-{month:02}-{day:02}"))?,
+        ymd(year, month, day)?,
         NaiveTime::from_hms_opt(h, m, 0).ok_or_else(|| format!("Invalid time: {h:02}:{m:02}"))?,
     );
-    tz.from_local_datetime(&naive)
-        .earliest()
-        .ok_or_else(|| {
-            format!("{year:04}-{month:02}-{day:02} {h:02}:{m:02} does not exist in {tz}")
-        })
-        .map(|dt| {
-            dt.with_timezone(&Utc)
-                .format("%Y-%m-%dT%H:%M:%SZ")
-                .to_string()
-        })
+    local_to_utc(naive, tz).map(to_iso)
+}
+
+/// UTC instant of local midnight at the start of `day`.
+pub fn local_midnight(day: NaiveDate, tz: Tz) -> Result<DateTime<Utc>, String> {
+    local_to_utc(day.and_time(NaiveTime::MIN), tz)
+}
+
+/// UTC ISO bounds [start, end) from local midnight of `first` to local midnight of `end`.
+pub fn range_bounds(first: NaiveDate, end: NaiveDate, tz: Tz) -> Result<(String, String), String> {
+    Ok((
+        to_iso(local_midnight(first, tz)?),
+        to_iso(local_midnight(end, tz)?),
+    ))
+}
+
+/// UTC ISO bounds [start, end) of the given local day.
+pub fn day_bounds(year: i32, month: u32, day: u32, tz: Tz) -> Result<(String, String), String> {
+    let d = ymd(year, month, day)?;
+    range_bounds(d, d + Duration::days(1), tz)
+}
+
+/// Format a UTC instant as ISO 8601 string (`YYYY-MM-DDTHH:MM:SSZ`).
+pub fn to_iso(dt: DateTime<Utc>) -> String {
+    dt.format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
 /// Format an ISO timestamp as a local date string (`YYYY-MM-DD`).
@@ -211,6 +227,19 @@ pub fn format_duration(secs: i64) -> String {
 }
 
 // --- private helpers ---------------------------------------------------------
+
+fn ymd(year: i32, month: u32, day: u32) -> Result<NaiveDate, String> {
+    NaiveDate::from_ymd_opt(year, month, day)
+        .ok_or_else(|| format!("Invalid date: {year:04}-{month:02}-{day:02}"))
+}
+
+/// Earliest UTC instant of a local date/time (DST-ambiguous times resolve to the first).
+fn local_to_utc(naive: NaiveDateTime, tz: Tz) -> Result<DateTime<Utc>, String> {
+    tz.from_local_datetime(&naive)
+        .earliest()
+        .map(|dt| dt.with_timezone(&Utc))
+        .ok_or_else(|| format!("{} does not exist in {tz}", naive.format("%Y-%m-%d %H:%M")))
+}
 
 fn current_year_month() -> (i32, u32) {
     let d = Utc::now().date_naive();
@@ -474,6 +503,27 @@ mod tests {
         let tz: Tz = "Europe/Berlin".parse().unwrap();
         let iso = local_to_utc_iso(2026, 7, 15, 9, 0, tz).unwrap();
         assert_eq!(iso, "2026-07-15T07:00:00Z");
+    }
+
+    #[test]
+    fn day_bounds_dst_change() {
+        let tz: Tz = "Europe/Berlin".parse().unwrap();
+        // Normal winter day: 24h, UTC+1.
+        assert_eq!(
+            day_bounds(2026, 1, 15, tz).unwrap(),
+            ("2026-01-14T23:00:00Z".into(), "2026-01-15T23:00:00Z".into())
+        );
+        // DST starts on 2026-03-29: the day is only 23h long.
+        assert_eq!(
+            day_bounds(2026, 3, 29, tz).unwrap(),
+            ("2026-03-28T23:00:00Z".into(), "2026-03-29T22:00:00Z".into())
+        );
+        // Day after the end of a month.
+        assert_eq!(
+            day_bounds(2026, 12, 31, tz).unwrap(),
+            ("2026-12-30T23:00:00Z".into(), "2026-12-31T23:00:00Z".into())
+        );
+        assert!(day_bounds(2026, 2, 30, tz).is_err());
     }
 
     #[test]

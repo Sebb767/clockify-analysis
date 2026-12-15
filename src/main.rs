@@ -436,11 +436,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 })?
                 .to_string();
             let user = api::get_user(&client).await?;
-            let day_start = date::local_to_utc_iso(year, month, day_n, 0, 0, tz)
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
-            let (ny, nm, nd) = date::next_day(year, month, day_n);
-            let day_end = date::local_to_utc_iso(ny, nm, nd, 0, 0, tz)
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+            let (day_start, day_end) = date::day_bounds(year, month, day_n, tz)?;
             let existing = api::get_time_entries(
                 &client,
                 &user.default_workspace,
@@ -453,34 +449,16 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
             // Check each new interval against all existing entries.
             for (new_start, new_end, desc) in &intervals {
-                let ns = date::parse_iso_to_secs(new_start).unwrap();
-                let ne = date::parse_iso_to_secs(new_end).unwrap();
-                for ex in &existing {
-                    let es = date::parse_iso_to_secs(&ex.time_interval.start);
-                    let ee = ex
-                        .time_interval
-                        .end
-                        .as_deref()
-                        .and_then(date::parse_iso_to_secs);
-                    if let (Some(es), Some(ee)) = (es, ee)
-                        && ns < ee
-                        && ne > es
-                    {
-                        eprintln!(
-                            "Error: '{}' ({}–{}) overlaps with existing entry '{}' ({}–{}).",
-                            desc,
-                            date::format_time_local(new_start, tz),
-                            date::format_time_local(new_end, tz),
-                            ex.description.as_deref().unwrap_or("(no description)"),
-                            date::format_time_local(&ex.time_interval.start, tz),
-                            ex.time_interval
-                                .end
-                                .as_deref()
-                                .map(|s| date::format_time_local(s, tz))
-                                .unwrap_or_else(|| "?".into()),
-                        );
-                        std::process::exit(1);
-                    }
+                if let Some(ex) = timeentry::overlapping(new_start, new_end, &existing).next() {
+                    eprintln!(
+                        "Error: '{}' ({}–{}) overlaps with existing entry '{}' ({}).",
+                        desc,
+                        date::format_time_local(new_start, tz),
+                        date::format_time_local(new_end, tz),
+                        ex.description.as_deref().unwrap_or("(no description)"),
+                        timeentry::local_range(ex, tz),
+                    );
+                    std::process::exit(1);
                 }
             }
 

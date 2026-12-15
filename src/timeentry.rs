@@ -55,7 +55,7 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
 
     // Fetch all existing entries for the local day.
     let user = api::get_user(client).await?;
-    let (day_start, day_end) = day_bounds(year, month, day_n, tz)?;
+    let (day_start, day_end) = date::day_bounds(year, month, day_n, tz)?;
     let existing = api::get_time_entries(
         client,
         &user.default_workspace,
@@ -107,31 +107,12 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
         ));
     }
 
-    // Overlap check against existing entries.
-    let ns = date::parse_iso_to_secs(&start_iso).unwrap();
-    let ne = date::parse_iso_to_secs(&end_iso).unwrap();
-    for ex in &existing {
-        let es = date::parse_iso_to_secs(&ex.time_interval.start);
-        let ee = ex
-            .time_interval
-            .end
-            .as_deref()
-            .and_then(date::parse_iso_to_secs);
-        if let (Some(es), Some(ee)) = (es, ee)
-            && ns < ee
-            && ne > es
-        {
-            violations.push(format!(
-                "overlaps with existing entry '{}' ({}–{})",
-                ex.description.as_deref().unwrap_or("(no description)"),
-                date::format_time_local(&ex.time_interval.start, tz),
-                ex.time_interval
-                    .end
-                    .as_deref()
-                    .map(|s| date::format_time_local(s, tz))
-                    .unwrap_or_else(|| "?".into()),
-            ));
-        }
+    for ex in overlapping(&start_iso, &end_iso, &existing) {
+        violations.push(format!(
+            "overlaps with existing entry '{}' ({})",
+            ex.description.as_deref().unwrap_or("(no description)"),
+            local_range(ex, tz),
+        ));
     }
 
     if !violations.is_empty() {
@@ -189,7 +170,7 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
 pub async fn show(client: &ClockifyClient, cfg: &Config, tz: Tz, day: &str) -> Result<()> {
     let (year, month, day_n) = date::parse_day(day, tz)?;
     let user = api::get_user(client).await?;
-    let (day_start, day_end) = day_bounds(year, month, day_n, tz)?;
+    let (day_start, day_end) = date::day_bounds(year, month, day_n, tz)?;
     let mut entries = api::get_time_entries(
         client,
         &user.default_workspace,
@@ -214,12 +195,35 @@ pub async fn show(client: &ClockifyClient, cfg: &Config, tz: Tz, day: &str) -> R
     Ok(())
 }
 
-/// UTC ISO bounds [start, end) of the given local day.
-fn day_bounds(year: i32, month: u32, day: u32, tz: Tz) -> Result<(String, String)> {
-    let start = date::local_to_utc_iso(year, month, day, 0, 0, tz)?;
-    let (ny, nm, nd) = date::next_day(year, month, day);
-    let end = date::local_to_utc_iso(ny, nm, nd, 0, 0, tz)?;
-    Ok((start, end))
+/// Finished entries of `existing` that overlap the interval [`start_iso`, `end_iso`).
+pub fn overlapping<'a>(
+    start_iso: &str,
+    end_iso: &str,
+    existing: &'a [TimeEntry],
+) -> impl Iterator<Item = &'a TimeEntry> {
+    let new = date::parse_iso_to_secs(start_iso).zip(date::parse_iso_to_secs(end_iso));
+    existing.iter().filter(move |ex| {
+        let es = date::parse_iso_to_secs(&ex.time_interval.start);
+        let ee = ex
+            .time_interval
+            .end
+            .as_deref()
+            .and_then(date::parse_iso_to_secs);
+        matches!((new, es, ee), (Some((ns, ne)), Some(es), Some(ee)) if ns < ee && ne > es)
+    })
+}
+
+/// Local `HH:MM–HH:MM` range of an entry (`?` as end of a running one).
+pub fn local_range(e: &TimeEntry, tz: Tz) -> String {
+    format!(
+        "{}–{}",
+        date::format_time_local(&e.time_interval.start, tz),
+        e.time_interval
+            .end
+            .as_deref()
+            .map(|s| date::format_time_local(s, tz))
+            .unwrap_or_else(|| "?".into()),
+    )
 }
 
 /// Lists all entries of the day and the work total (pause total in brackets). The one

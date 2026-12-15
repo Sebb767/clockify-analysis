@@ -4,7 +4,7 @@
 //! Clockify by (begin, end, description, activity): identical ones are kept, all others
 //! are deleted, and missing ones are created.
 
-use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use chrono::{DateTime, NaiveDate, NaiveTime};
 use chrono_tz::Tz;
 
 use crate::{
@@ -126,16 +126,6 @@ fn describe_sheet(sheet: &Timesheet, tz: Tz) -> String {
     )
 }
 
-fn local_midnight(date: NaiveDate, tz: Tz) -> Result<(NaiveDateTime, DateTime<Utc>)> {
-    let naive = date.and_hms_opt(0, 0, 0).unwrap();
-    let utc = tz
-        .from_local_datetime(&naive)
-        .earliest()
-        .ok_or_else(|| format!("{naive} does not exist in {tz}"))?
-        .with_timezone(&Utc);
-    Ok((naive, utc))
-}
-
 pub async fn run(
     clockify: &ClockifyClient,
     kimai: &KimaiClient,
@@ -153,20 +143,23 @@ pub async fn run(
         date::days_in_month(period.year, period.month),
     );
     let next_first = NaiveDate::from_ymd_opt(ny, nm, 1).ok_or("Invalid month")?;
-    let (start_local, start_utc) = local_midnight(first, tz)?;
-    let (end_local, end_utc) = local_midnight(next_first, tz)?;
+    let (start_local, end_local) = (
+        first.and_time(NaiveTime::MIN),
+        next_first.and_time(NaiveTime::MIN),
+    );
+    let start_utc = date::local_midnight(first, tz)?;
+    let end_utc = date::local_midnight(next_first, tz)?;
     let in_month = |t: i64| t >= start_utc.timestamp() && t < end_utc.timestamp();
 
     // Desired state from Clockify.
     let user = clockify_api::get_user(clockify).await?;
-    const ISO: &str = "%Y-%m-%dT%H:%M:%SZ";
     let entries = clockify_api::get_time_entries(
         clockify,
         &user.default_workspace,
         &user.id,
         Some(work_project_id),
-        &start_utc.format(ISO).to_string(),
-        &end_utc.format(ISO).to_string(),
+        &date::to_iso(start_utc),
+        &date::to_iso(end_utc),
     )
     .await?;
 

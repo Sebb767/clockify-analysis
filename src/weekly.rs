@@ -48,15 +48,7 @@ pub async fn run(
 
     let first = mondays[0];
     let after_last = *mondays.last().unwrap() + Duration::days(7);
-    let start_iso = date::local_to_utc_iso(first.year(), first.month(), first.day(), 0, 0, tz)?;
-    let end_iso = date::local_to_utc_iso(
-        after_last.year(),
-        after_last.month(),
-        after_last.day(),
-        0,
-        0,
-        tz,
-    )?;
+    let (start_iso, end_iso) = date::range_bounds(first, after_last, tz)?;
 
     let user = api::get_user(client).await?;
     let entries = api::get_time_entries(
