@@ -47,7 +47,8 @@ pub enum Command {
         start: String,
     },
     /// Create a single time entry (or break) for a given day
-    CreateTimeentry {
+    #[command(alias = "create-timeentry")] // hidden, for backwards compatibility
+    CreateEntry {
         /// Day: today (default), yesterday, tomorrow, a weekday name, or D.M. (e.g. 24.12.).
         /// Weekday names and D.M. always resolve to the most recent past occurrence.
         #[arg(long, default_value = "today")]

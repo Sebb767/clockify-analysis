@@ -12,7 +12,7 @@ _clockify() {
         'create-config:Create the config directory and place default config files there'
         'create-report:Generate a PDF report for a given month'
         'create-default-entries:Create default time entries for a given day'
-        'create-timeentry:Create a single time entry (or break) for a given day'
+        'create-entry:Create a single time entry (or break) for a given day'
         'show-entries:Show all time entries of a given day'
         'summary:Show a summary of hours worked for a given month'
         'weekly:Show logged and estimated hours per calendar week'
@@ -58,7 +58,7 @@ _clockify() {
                         '(-v --verbose)'{-v,--verbose}'[Print diagnostic details]' \
                         '(-h --help)'{-h,--help}'[Show help]'
                     ;;
-                create-timeentry)
+                create-entry)
                     _arguments \
                         "--day[Day to create the entry for]:day:$days" \
                         '--time[Length, e.g. 2h or 30m]:time:(30m 1h 90m 2h)' \

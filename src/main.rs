@@ -439,7 +439,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
 
-        Command::CreateTimeentry { day, time, start, is_break, force, description } => {
+        Command::CreateEntry { day, time, start, is_break, force, description } => {
             let opts = timeentry::Options { day, time, start, is_break, description, force };
             timeentry::run(&client, &cfg, tz, opts).await?;
         }

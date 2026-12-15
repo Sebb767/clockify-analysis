@@ -119,11 +119,11 @@ clockify create-default-entries [--day <day>] [--start <time>]
 
 ---
 
-### `create-timeentry`
+### `create-entry`
 Creates a single work entry or break for a given day.
 
 ```
-clockify create-timeentry [--day <day>] [--time <length>] [--start <time>] [--break] [--force] [description]
+clockify create-entry [--day <day>] [--time <length>] [--start <time>] [--break] [--force] [description]
 ```
 
 - `--day` — same format as for `create-default-entries`. Defaults to `today`.
@@ -138,7 +138,7 @@ Restrictions: the day must be a workday (Mon–Fri), the length must be a multip
 ---
 
 ### `show-entries`
-Lists all entries of a day with their times and lengths, marking breaks and gaps, followed by the work and pause totals (the same listing `create-timeentry` prints after creating an entry).
+Lists all entries of a day with their times and lengths, marking breaks and gaps, followed by the work and pause totals (the same listing `create-entry` prints after creating an entry).
 
 ```
 clockify show-entries [--day <day>]
