@@ -67,6 +67,13 @@ pub enum Command {
         /// Description of the entry (must be empty for breaks)
         description: Option<String>,
     },
+    /// Show all time entries of a given day
+    ShowEntries {
+        /// Day: today (default), yesterday, tomorrow, a weekday name, or D.M. (e.g. 24.12.).
+        /// Weekday names and D.M. always resolve to the most recent past occurrence.
+        #[arg(long, default_value = "today")]
+        day: String,
+    },
     /// Show a summary of hours worked for a given month
     Summary {
         #[command(flatten)]

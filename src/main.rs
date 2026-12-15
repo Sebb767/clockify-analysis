@@ -444,6 +444,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             timeentry::run(&client, &cfg, tz, opts).await?;
         }
 
+        Command::ShowEntries { day } => {
+            timeentry::show(&client, &cfg, tz, &day).await?;
+        }
+
         Command::TimeBudget { list, id } => {
             let mut budgets: Vec<&config::TimeBudget> = cfg.time_budget.iter().collect();
             budgets.sort_by(|a, b| {

@@ -1,4 +1,4 @@
-//! Creation of a single time entry (work or break) with validation.
+//! Creation of a single time entry (work or break) with validation, and listing a day's entries.
 
 use std::io::IsTerminal;
 
@@ -47,9 +47,7 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
 
     // Fetch all existing entries for the local day.
     let user = api::get_user(client).await?;
-    let day_start = date::local_to_utc_iso(year, month, day_n, 0, 0, tz)?;
-    let (ny, nm, nd) = date::next_day(year, month, day_n);
-    let day_end = date::local_to_utc_iso(ny, nm, nd, 0, 0, tz)?;
+    let (day_start, day_end) = day_bounds(year, month, day_n, tz)?;
     let existing = api::get_time_entries(
         client, &user.default_workspace, &user.id, None, &day_start, &day_end,
     )
@@ -146,9 +144,10 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
         client, &user.default_workspace, &user.id, None, &day_start, &day_end,
     )
     .await?;
+    println!();
     print_day(
         &mut entries,
-        &created.id,
+        Some(&created.id),
         cfg.general.work_project_id.as_deref(),
         cfg.general.pause_project_id.as_deref(),
         tz,
@@ -156,12 +155,44 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
     Ok(())
 }
 
+/// Shows all entries of the given day like after creating an entry.
+pub async fn show(client: &ClockifyClient, cfg: &Config, tz: Tz, day: &str) -> Result<()> {
+    let (year, month, day_n) = date::parse_day(day, tz)?;
+    let user = api::get_user(client).await?;
+    let (day_start, day_end) = day_bounds(year, month, day_n, tz)?;
+    let mut entries = api::get_time_entries(
+        client, &user.default_workspace, &user.id, None, &day_start, &day_end,
+    )
+    .await?;
+    if entries.is_empty() {
+        println!("No entries on {year:04}-{month:02}-{day_n:02}");
+        return Ok(());
+    }
+    println!("Entries on {year:04}-{month:02}-{day_n:02}:");
+    print_day(
+        &mut entries,
+        None,
+        cfg.general.work_project_id.as_deref(),
+        cfg.general.pause_project_id.as_deref(),
+        tz,
+    );
+    Ok(())
+}
+
+/// UTC ISO bounds [start, end) of the given local day.
+fn day_bounds(year: i32, month: u32, day: u32, tz: Tz) -> Result<(String, String)> {
+    let start = date::local_to_utc_iso(year, month, day, 0, 0, tz)?;
+    let (ny, nm, nd) = date::next_day(year, month, day);
+    let end = date::local_to_utc_iso(ny, nm, nd, 0, 0, tz)?;
+    Ok((start, end))
+}
+
 /// Lists all entries of the day and the work total (pause total in brackets). The one
-/// with `highlight_id` is bold, pauses are italic and labelled "(pause)", gaps between
+/// with `highlight_id` (if any) is bold, pauses are italic and labelled "(pause)", gaps between
 /// entries are listed in red as "(gap)".
 fn print_day(
     entries: &mut [TimeEntry],
-    highlight_id: &str,
+    highlight_id: Option<&str>,
     work_project_id: Option<&str>,
     pause_project_id: Option<&str>,
     tz: Tz,
@@ -170,7 +201,6 @@ fn print_day(
     let styled = std::io::stdout().is_terminal();
     let in_project = |e: &TimeEntry, id: Option<&str>| id.is_some() && e.project_id.as_deref() == id;
 
-    println!();
     let mut work_secs = 0;
     let mut pause_secs = 0;
     let mut prev_end: Option<(i64, &str)> = None;
@@ -221,7 +251,7 @@ fn print_day(
             description,
         );
         let mut codes = Vec::new();
-        if styled && e.id == highlight_id {
+        if styled && Some(e.id.as_str()) == highlight_id {
             codes.push("1");
         }
         if styled && is_pause {

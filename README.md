@@ -137,6 +137,17 @@ Restrictions: the day must be a workday (Mon–Fri), the length must be a multip
 
 ---
 
+### `show-entries`
+Lists all entries of a day with their times and lengths, marking breaks and gaps, followed by the work and pause totals (the same listing `create-timeentry` prints after creating an entry).
+
+```
+clockify show-entries [--day <day>]
+```
+
+- `--day` — same format as for `create-default-entries`. Defaults to `today`.
+
+---
+
 ### `time-budget`
 Reports time budget planning and constraints. Budgets are defined in `config.toml` as `[[time-budget]]` entries.
 

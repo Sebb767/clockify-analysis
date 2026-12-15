@@ -13,6 +13,7 @@ _clockify() {
         'create-report:Generate a PDF report for a given month'
         'create-default-entries:Create default time entries for a given day'
         'create-timeentry:Create a single time entry (or break) for a given day'
+        'show-entries:Show all time entries of a given day'
         'summary:Show a summary of hours worked for a given month'
         'weekly:Show logged and estimated hours per calendar week'
         'lint:Lint time entries for a given month'
@@ -68,6 +69,13 @@ _clockify() {
                         '(-v --verbose)'{-v,--verbose}'[Print diagnostic details]' \
                         '(-h --help)'{-h,--help}'[Show help]' \
                         '1:description:'
+                    ;;
+                show-entries)
+                    _arguments \
+                        "--day[Day to show entries for]:day:$days" \
+                        '--no-cache[Ignore cached data]' \
+                        '(-v --verbose)'{-v,--verbose}'[Print diagnostic details]' \
+                        '(-h --help)'{-h,--help}'[Show help]'
                     ;;
                 summary|lint)
                     _arguments \
