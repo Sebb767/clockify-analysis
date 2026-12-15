@@ -147,8 +147,8 @@ pub async fn run(
         &user.default_workspace,
         &user.id,
         Some(work_project_id),
-        Some(&start_utc.format(ISO).to_string()),
-        Some(&end_utc.format(ISO).to_string()),
+        &start_utc.format(ISO).to_string(),
+        &end_utc.format(ISO).to_string(),
     )
     .await?;
 

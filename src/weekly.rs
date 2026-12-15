@@ -51,7 +51,7 @@ pub async fn run(
     let user = api::get_user(client).await?;
     let entries = api::get_time_entries(
         client, &user.default_workspace, &user.id,
-        Some(work_project_id), Some(&start_iso), Some(&end_iso),
+        Some(work_project_id), &start_iso, &end_iso,
     )
     .await?;
 

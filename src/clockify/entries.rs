@@ -175,7 +175,7 @@ async fn fetch_days(
     now: DateTime<Utc>,
 ) -> Result<()> {
     let (entries, requests) = api::fetch_time_entries(
-        store.client, store.workspace_id, store.user_id, None,
+        store.client, store.workspace_id, store.user_id,
         Some(&midnight(first).format(ISO_FMT).to_string()),
         Some(&midnight(last + TimeDelta::days(1)).format(ISO_FMT).to_string()),
         false,
@@ -225,7 +225,7 @@ async fn fetch_latest(
     now: DateTime<Utc>,
 ) -> Result<NaiveDate> {
     let (entries, requests) = api::fetch_time_entries(
-        store.client, store.workspace_id, store.user_id, None,
+        store.client, store.workspace_id, store.user_id,
         None,
         Some(&midnight(last + TimeDelta::days(1)).format(ISO_FMT).to_string()),
         true,
@@ -239,16 +239,22 @@ async fn fetch_latest(
     Ok(first)
 }
 
-/// Returns the time entries starting in `[start, end)`, optionally filtered by project,
-/// newest first. Served from the shared cache where valid (see module docs).
+/// Returns the time entries starting in `[start, end)` (RFC 3339), optionally filtered
+/// by project, newest first. Served from the shared cache where valid (see module docs).
 pub async fn get_time_entries(
     client: &ClockifyClient,
     workspace_id: &str,
     user_id: &str,
     project_id: Option<&str>,
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
+    start: &str,
+    end: &str,
 ) -> Result<Vec<TimeEntry>> {
+    let parse = |s: &str| {
+        DateTime::parse_from_rfc3339(s)
+            .map(|d| d.with_timezone(&Utc))
+            .map_err(|e| format!("Invalid time '{s}': {e}"))
+    };
+    let (start, end) = (parse(start)?, parse(end)?);
     if end <= start {
         return Ok(Vec::new());
     }

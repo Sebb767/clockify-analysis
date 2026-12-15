@@ -144,7 +144,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let all_entries = api::get_time_entries(
                 &client, &user.default_workspace, &user.id,
                 None,
-                Some(&period.start_iso()), Some(&period.end_iso()),
+                &period.start_iso(), &period.end_iso(),
             ).await?;
 
             // Sum seconds per local day, split by project.
@@ -387,8 +387,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 &user.default_workspace,
                 &user.id,
                 None,
-                Some(&day_start),
-                Some(&day_end),
+                &day_start,
+                &day_end,
             )
             .await?;
 
@@ -526,7 +526,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let user = api::get_user(&client).await?;
                 let entries = api::get_time_entries(
                     &client, &user.default_workspace, &user.id,
-                    Some(&project_id), Some(&start_iso), Some(&end_iso),
+                    Some(&project_id), &start_iso, &end_iso,
                 ).await?;
 
                 let total_secs: i64 = entries.iter().filter_map(entry_duration).sum();
@@ -608,8 +608,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 &user.default_workspace,
                 &user.id,
                 Some(&project_id),
-                Some(&period.start_iso()),
-                Some(&period.end_iso()),
+                &period.start_iso(),
+                &period.end_iso(),
             )
             .await?;
 

@@ -51,7 +51,7 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
     let (ny, nm, nd) = date::next_day(year, month, day_n);
     let day_end = date::local_to_utc_iso(ny, nm, nd, 0, 0, tz)?;
     let existing = api::get_time_entries(
-        client, &user.default_workspace, &user.id, None, Some(&day_start), Some(&day_end),
+        client, &user.default_workspace, &user.id, None, &day_start, &day_end,
     )
     .await?;
 
@@ -143,7 +143,7 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
 
     // Creating an entry invalidates its cached day, so this fetch includes it.
     let mut entries = api::get_time_entries(
-        client, &user.default_workspace, &user.id, None, Some(&day_start), Some(&day_end),
+        client, &user.default_workspace, &user.id, None, &day_start, &day_end,
     )
     .await?;
     print_day(

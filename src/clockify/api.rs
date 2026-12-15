@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
 use serde::Serialize;
 
 use crate::cache;
@@ -59,43 +58,15 @@ pub async fn get_projects(
 /// years of entries and keep responses small.
 pub(super) const PAGE_SIZE: u32 = 1000;
 
-/// Fetches all time entries for a user on a workspace, optionally filtered by project.
-/// With both `start` and `end` given, entries come from the shared cache (see
-/// `entries`); otherwise they are fetched directly (paginated).
-pub async fn get_time_entries(
-    client: &ClockifyClient,
-    workspace_id: &str,
-    user_id: &str,
-    project_id: Option<&str>,
-    start: Option<&str>,
-    end: Option<&str>,
-) -> Result<Vec<TimeEntry>> {
-    let parse = |s: Option<&str>| {
-        s.and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-            .map(|d| d.with_timezone(&Utc))
-    };
-    match (parse(start), parse(end)) {
-        (Some(start), Some(end)) => {
-            entries::get_time_entries(client, workspace_id, user_id, project_id, start, end)
-                .await
-        }
-        _ => {
-            let (entries, _) = fetch_time_entries(
-                client, workspace_id, user_id, project_id, start, end, false,
-            )
-            .await?;
-            Ok(entries)
-        }
-    }
-}
+pub use super::entries::get_time_entries;
 
-/// Returns the entries (newest first) and the number of API requests needed.
+/// Fetches time entries of all projects (newest first) and returns them with the number
+/// of API requests needed.
 /// With `first_page_only`, at most `PAGE_SIZE` entries are returned.
 pub(super) async fn fetch_time_entries(
     client: &ClockifyClient,
     workspace_id: &str,
     user_id: &str,
-    project_id: Option<&str>,
     start: Option<&str>,
     end: Option<&str>,
     first_page_only: bool,
@@ -107,9 +78,6 @@ pub(super) async fn fetch_time_entries(
         let mut query = format!(
             "/workspaces/{workspace_id}/user/{user_id}/time-entries?page={page}&page-size={PAGE_SIZE}"
         );
-        if let Some(pid) = project_id {
-            query.push_str(&format!("&project={pid}"));
-        }
         if let Some(s) = start {
             query.push_str(&format!("&start={s}"));
         }
