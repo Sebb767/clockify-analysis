@@ -183,6 +183,6 @@ Clockify's Free plan allows only 30 API requests per hour, so API responses are 
 | Time entries 2–14 days old         | 15 minutes |
 | Time entries of the last 2 days    | never      |
 
-Uncached parts of a range are fetched in a single request range. Each command prints to stderr whether data came from the cache or the API. Creating entries clears the cached time entries.
+Time entries are cached per UTC month and tracked per day, shared by all commands regardless of their range or project. If only the last 2 days are missing, just those are fetched; otherwise the newest 1000 entries are fetched in one request, which usually refreshes everything of interest at once. Each command prints to stderr whether data came from the cache or the API. Creating an entry marks its day as stale.
 
 Pass `--no-cache` to any command to ignore the cache (fresh results are still stored). On hitting the rate limit, the app retries briefly, or stops with Clockify's message if the hourly limit is reached.

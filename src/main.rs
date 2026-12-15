@@ -427,7 +427,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     description: Some(desc.clone()),
                     billable: true,
                 };
-                api::create_time_entry(&client, &user.default_workspace, &entry).await?;
+                api::create_time_entry(&client, &user.default_workspace, &user.id, &entry).await?;
                 println!(
                     "Created: {} ({}–{})",
                     desc,

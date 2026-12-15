@@ -59,12 +59,9 @@ pub struct ClockifyClient {
 
 impl ClockifyClient {
     pub fn new(api_key: String, use_cache: bool) -> Self {
-        Self {
-            http: Client::new(),
-            cache_scope: crate::cache::scope_for_api_key(&api_key),
-            api_key,
-            use_cache,
-        }
+        let cache_scope = crate::cache::scope_for_api_key(&api_key);
+        crate::cache::clear(&cache_scope, crate::cache::LEGACY_TIME_ENTRIES);
+        Self { http: Client::new(), cache_scope, api_key, use_cache }
     }
 
     /// Whether cached responses may be read. Fresh responses are cached either way.

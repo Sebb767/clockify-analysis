@@ -132,7 +132,7 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
         description: (!description.is_empty()).then(|| description.clone()),
         billable: !opts.is_break,
     };
-    let created = api::create_time_entry(client, &user.default_workspace, &entry).await?;
+    let created = api::create_time_entry(client, &user.default_workspace, &user.id, &entry).await?;
     println!(
         "Created {}: {} {year:04}-{month:02}-{day_n:02} ({}–{})",
         if opts.is_break { "break" } else { "entry" },
@@ -141,7 +141,7 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
         date::format_time_local(&end_iso, tz),
     );
 
-    // Creating an entry clears the cache, so this fetch is fresh and includes it.
+    // Creating an entry invalidates its cached day, so this fetch includes it.
     let mut entries = api::get_time_entries(
         client, &user.default_workspace, &user.id, None, Some(&day_start), Some(&day_end),
     )

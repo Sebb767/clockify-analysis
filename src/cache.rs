@@ -1,6 +1,7 @@
 //! Simple file cache in the user's cache directory
 //! (`$XDG_CACHE_HOME/clockify-analysis`, falling back to `~/.cache/clockify-analysis`).
-//! Freshness is judged by file modification time. Cache failures never fail the app.
+//! `read` judges freshness by file modification time; `load` leaves that to the caller.
+//! Cache failures never fail the app.
 
 use std::{
     ffi::OsString,
@@ -9,7 +10,9 @@ use std::{
 };
 
 const APP_DIR: &str = "clockify-analysis";
-pub const TIME_ENTRIES: &str = "time-entries";
+pub const TIME_ENTRIES: &str = "time-entries-by-month";
+/// Range-keyed layout used before; only removed.
+pub const LEGACY_TIME_ENTRIES: &str = "time-entries";
 pub const USER: &str = "user";
 
 fn resolve_dir(xdg_cache_home: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
@@ -56,6 +59,11 @@ pub fn read(scope: &str, category: &str, key: &str, ttl: Duration) -> Option<Str
         return None;
     }
     std::fs::read_to_string(path).ok()
+}
+
+/// Returns the cached contents for `key` regardless of age.
+pub fn load(scope: &str, category: &str, key: &str) -> Option<String> {
+    std::fs::read_to_string(category_dir(scope, category)?.join(file_name(key))).ok()
 }
 
 pub fn write(scope: &str, category: &str, key: &str, contents: &str) {
