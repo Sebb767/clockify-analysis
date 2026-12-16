@@ -6,6 +6,9 @@ pub struct Cli {
     /// Ignore cached data and fetch everything from the API (refreshes the cache)
     #[arg(long, global = true)]
     pub no_cache: bool,
+    /// Use cached data regardless of its age; only data never fetched before is requested
+    #[arg(long, global = true, conflicts_with = "no_cache")]
+    pub cached: bool,
     /// Print diagnostic details, e.g. whether data came from the cache or the API
     #[arg(short, long, global = true)]
     pub verbose: bool,

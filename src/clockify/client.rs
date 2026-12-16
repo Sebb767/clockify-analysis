@@ -59,28 +59,44 @@ impl From<reqwest::Error> for ApiError {
     }
 }
 
+/// How cached data is used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CacheMode {
+    /// Cached data is ignored (fresh responses are still cached).
+    Off,
+    /// Cached data is served while valid.
+    Normal,
+    /// Cached data is served regardless of its age; only missing data is fetched.
+    Forced,
+}
+
 pub struct ClockifyClient {
     http: Client,
     api_key: String,
-    use_cache: bool,
+    cache_mode: CacheMode,
     cache_scope: String,
 }
 
 impl ClockifyClient {
-    pub fn new(api_key: String, use_cache: bool) -> Self {
+    pub fn new(api_key: String, cache_mode: CacheMode) -> Self {
         let cache_scope = crate::cache::scope_for_api_key(&api_key);
         crate::cache::clear(&cache_scope, crate::cache::LEGACY_TIME_ENTRIES);
         Self {
             http: Client::new(),
             cache_scope,
             api_key,
-            use_cache,
+            cache_mode,
         }
     }
 
     /// Whether cached responses may be read. Fresh responses are cached either way.
     pub fn use_cache(&self) -> bool {
-        self.use_cache
+        self.cache_mode != CacheMode::Off
+    }
+
+    /// Whether cached data is served regardless of its age (`--cached`).
+    pub fn force_cache(&self) -> bool {
+        self.cache_mode == CacheMode::Forced
     }
 
     /// Cache namespace derived from the API key in use.

@@ -15,10 +15,18 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 /// The user rarely changes (only `id` and `defaultWorkspace` are used).
 const USER_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
+fn user_ttl(client: &ClockifyClient) -> Duration {
+    if client.force_cache() {
+        Duration::MAX
+    } else {
+        USER_TTL
+    }
+}
+
 pub async fn get_user(client: &ClockifyClient) -> Result<User> {
     let scope = client.cache_scope();
     if client.use_cache()
-        && let Some(user) = cache::read(scope, cache::USER, "user", USER_TTL)
+        && let Some(user) = cache::read(scope, cache::USER, "user", user_ttl(client))
             .and_then(|json| serde_json::from_str::<User>(&json).ok())
     {
         return Ok(user);

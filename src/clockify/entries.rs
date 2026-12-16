@@ -133,6 +133,11 @@ impl<'a> Store<'a> {
         self.months.get_mut(&key).unwrap()
     }
 
+    /// Whether the day was fetched at all, regardless of when.
+    fn is_cached(&mut self, day: NaiveDate) -> bool {
+        self.month(month_of(day)).fetched.contains_key(&day.day())
+    }
+
     fn is_valid(&mut self, day: NaiveDate, now: DateTime<Utc>) -> bool {
         self.month(month_of(day))
             .fetched
@@ -309,7 +314,14 @@ pub async fn get_time_entries(
 
     let mut store = Store::new(client, workspace_id, user_id);
     let missing: Vec<NaiveDate> = days(first, last)
-        .filter(|&d| !(client.use_cache() && store.is_valid(d, now)))
+        .filter(|&d| {
+            let cached = if client.force_cache() {
+                store.is_cached(d)
+            } else {
+                client.use_cache() && store.is_valid(d, now)
+            };
+            !cached
+        })
         .collect();
     match plan(&missing, today) {
         Some(Plan::Days(lo, hi)) => fetch_days(&mut store, lo, hi, now).await?,
@@ -409,6 +421,7 @@ fn describe(first: NaiveDate, last: NaiveDate, today: NaiveDate) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::super::client::CacheMode;
     use super::*;
 
     fn t(s: &str) -> DateTime<Utc> {
@@ -458,7 +471,7 @@ mod tests {
 
     #[test]
     fn record_replaces_only_the_fetched_days() {
-        let client = ClockifyClient::new("test".into(), true);
+        let client = ClockifyClient::new("test".into(), CacheMode::Normal);
         let mut store = Store::new(&client, "ws", "user");
         // Avoid touching the real cache: pre-seed the months in memory.
         store.months.insert((2026, 10), Month::default());
@@ -624,7 +637,7 @@ mod tests {
 
     #[test]
     fn invalidate_marks_day_stale() {
-        let client = ClockifyClient::new("test".into(), true);
+        let client = ClockifyClient::new("test".into(), CacheMode::Normal);
         let mut store = Store::new(&client, "ws", "user");
         store.months.insert((2026, 11), Month::default());
         let now = t("2026-11-26T14:00:00Z");
@@ -632,6 +645,19 @@ mod tests {
         store.invalidate(d("2026-11-20"));
         assert!(store.is_valid(d("2026-11-19"), now));
         assert!(!store.is_valid(d("2026-11-20"), now));
+    }
+
+    #[test]
+    fn cached_days_ignore_age() {
+        let client = ClockifyClient::new("test".into(), CacheMode::Forced);
+        let mut store = Store::new(&client, "ws", "user");
+        store.months.insert((2026, 11), Month::default());
+        let fetched = t("2026-11-01T14:00:00Z");
+        store.record(d("2026-11-19"), d("2026-11-19"), vec![], fetched);
+        let now = t("2026-11-19T14:00:00Z");
+        assert!(!store.is_valid(d("2026-11-19"), now));
+        assert!(store.is_cached(d("2026-11-19")));
+        assert!(!store.is_cached(d("2026-11-20")));
     }
 
     #[test]

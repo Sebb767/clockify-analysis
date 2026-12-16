@@ -15,7 +15,10 @@ use std::collections::BTreeMap;
 
 use clap::Parser;
 use cli::{Cli, Command};
-use clockify::{api, client::ClockifyClient};
+use clockify::{
+    api,
+    client::{CacheMode, ClockifyClient},
+};
 
 #[tokio::main]
 async fn main() {
@@ -70,7 +73,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let api_key = require_env("CLOCKIFY_API_KEY")?;
-    let client = ClockifyClient::new(api_key, !cli.no_cache);
+    let cache_mode = if cli.no_cache {
+        CacheMode::Off
+    } else if cli.cached {
+        CacheMode::Forced
+    } else {
+        CacheMode::Normal
+    };
+    let client = ClockifyClient::new(api_key, cache_mode);
 
     let cfg = config::load()?;
     let public_holidays = config::load_public_holidays(cfg.general.public_holiday_file.as_deref())
