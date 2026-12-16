@@ -3,7 +3,7 @@
 
 use std::{collections::HashMap, io::IsTerminal};
 
-use chrono::{Duration, Utc};
+use chrono::{Duration, NaiveDate, Utc};
 use chrono_tz::Tz;
 
 use crate::{
@@ -58,9 +58,18 @@ struct Row {
     last_iso: String,
 }
 
-/// Lists tickets booked within the last `days` days (plus today), most recent first.
-pub async fn list(client: &ClockifyClient, tz: Tz, days: u32) -> Result<()> {
-    let today = Utc::now().with_timezone(&tz).date_naive();
+impl Row {
+    /// `ID (short description)` as at the start of an entry description.
+    fn prefix(&self) -> String {
+        match &self.short {
+            Some(short) => format!("{} ({short})", self.id),
+            None => self.id.clone(),
+        }
+    }
+}
+
+/// Tickets booked within the last `days` days (plus today), most recent first.
+async fn collect(client: &ClockifyClient, tz: Tz, today: NaiveDate, days: u32) -> Result<Vec<Row>> {
     let first = today - Duration::days(days as i64);
     let (start, end) = date::range_bounds(first, today + Duration::days(1), tz)?;
     let user = api::get_user(client).await?;
@@ -100,13 +109,20 @@ pub async fn list(client: &ClockifyClient, tz: Tz, days: u32) -> Result<()> {
         }
     }
 
-    if rows.is_empty() {
-        println!("No tickets since {first}");
-        return Ok(());
-    }
     let mut rows: Vec<Row> = rows.into_values().collect();
     rows.sort_by_key(|r| std::cmp::Reverse(r.last_start));
+    Ok(rows)
+}
 
+/// Lists tickets booked within the last `days` days (plus today) with the days since
+/// their last entry, most recent first.
+pub async fn list(client: &ClockifyClient, tz: Tz, days: u32) -> Result<()> {
+    let today = Utc::now().with_timezone(&tz).date_naive();
+    let rows = collect(client, tz, today, days).await?;
+    if rows.is_empty() {
+        println!("No tickets since {}", today - Duration::days(days as i64));
+        return Ok(());
+    }
     let italic = std::io::stdout().is_terminal();
     for r in &rows {
         let ago = date::local_date(&r.last_iso, tz)
@@ -117,10 +133,16 @@ pub async fn list(client: &ClockifyClient, tz: Tz, days: u32) -> Result<()> {
         } else {
             ago
         };
-        match &r.short {
-            Some(short) => println!("{} ({short}) {ago}", r.id),
-            None => println!("{} {ago}", r.id),
-        }
+        println!("{} {ago}", r.prefix());
+    }
+    Ok(())
+}
+
+/// Prints the description prefixes of recent tickets, one per line, for shell completion.
+pub async fn complete(client: &ClockifyClient, tz: Tz, days: u32) -> Result<()> {
+    let today = Utc::now().with_timezone(&tz).date_naive();
+    for r in collect(client, tz, today, days).await? {
+        println!("{}", r.prefix());
     }
     Ok(())
 }

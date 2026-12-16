@@ -505,7 +505,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 time,
                 start,
                 is_break,
-                description,
+                description: (!description.is_empty()).then(|| description.join(" ")),
                 force,
             };
             timeentry::run(&client, &cfg, tz, opts).await?;
@@ -517,6 +517,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
         Command::ListTickets { days } => {
             tickets::list(&client, tz, days).await?;
+        }
+
+        Command::CompleteTickets { days } => {
+            tickets::complete(&client, tz, days).await?;
         }
 
         Command::TimeBudget { list, id } => {

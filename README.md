@@ -37,6 +37,8 @@ cp completions/_clockify /usr/local/share/zsh/site-functions/
 autoload -Uz compinit && compinit
 ```
 
+For the description of `create-entry`, both offer the prefixes of tickets booked in the last 30 days (using cached data, see `--cached`).
+
 ## Commands
 
 ### `create-config`
@@ -123,7 +125,7 @@ clockify create-default-entries [--day <day>] [--start <time>]
 Creates a single work entry or break for a given day.
 
 ```
-clockify create-entry [--day <day>] [--time <length>] [--start <time>] [--break] [--force] [description]
+clockify create-entry [--day <day>] [--time <length>] [--start <time>] [--break] [--force] [description...]
 ```
 
 - `--day` — same format as for `create-default-entries`. Defaults to `today`.
@@ -131,7 +133,7 @@ clockify create-entry [--day <day>] [--time <length>] [--start <time>] [--break]
 - `--start` — start time in `h:mm`/`hh:mm`, or `next` (default) to append to the day's last entry. `next` fails if the day has no entries yet.
 - `--break` — create a break (in the pause project, non-billable).
 - `--force` — ignore the restrictions below (they are printed as warnings instead).
-- `description` — required for work entries, must be empty for breaks.
+- `description` — required for work entries, must be empty for breaks. Several words are joined with spaces, so quoting is optional. Shell completion offers the prefixes `ABC-123 (short description)` of tickets booked in the last 30 days (see [Shell completion](#shell-completion)).
 
 Restrictions: the day must be a workday (Mon–Fri), the length must be a multiple of 30 minutes and at most 2 hours, the entry must lie between 6:00 and 21:00, and it must not overlap an existing entry.
 
@@ -145,6 +147,17 @@ clockify show-entries [--day <day>]
 ```
 
 - `--day` — same format as for `create-default-entries`. Defaults to `today`.
+
+---
+
+### `list-tickets`
+Lists the tickets booked recently, most recent first, as `ABC-123 (short description)` followed by the days since their last entry. Tickets are read from entry descriptions of the form `ABC-123 (short description) task description` (3–4 letters, a dash, 1–5 digits; the short description is optional).
+
+```
+clockify list-tickets [--days <days>]
+```
+
+- `--days` — number of days to look back (today is always included). Defaults to `14`.
 
 ---
 

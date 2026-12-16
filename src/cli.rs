@@ -68,8 +68,9 @@ pub enum Command {
         /// Ignore creation restrictions (workday, duration, 6:00–21:00 window, overlaps, description)
         #[arg(long)]
         force: bool,
-        /// Description of the entry (must be empty for breaks)
-        description: Option<String>,
+        /// Description of the entry (must be empty for breaks). Several words are joined
+        /// with spaces, so quoting is optional.
+        description: Vec<String>,
     },
     /// Show all time entries of a given day
     ShowEntries {
@@ -82,6 +83,13 @@ pub enum Command {
     ListTickets {
         /// Number of days to look back (today is always included)
         #[arg(long, default_value_t = 14)]
+        days: u32,
+    },
+    /// Print recent ticket prefixes ("ABC-123 (short description)") for shell completion
+    #[command(hide = true)]
+    CompleteTickets {
+        /// Number of days to look back (today is always included)
+        #[arg(long, default_value_t = 30)]
         days: u32,
     },
     /// Show a summary of hours worked for a given month
