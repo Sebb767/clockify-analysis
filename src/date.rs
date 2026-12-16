@@ -193,6 +193,13 @@ pub fn format_date_local(iso: &str, tz: Tz) -> String {
         .unwrap_or_else(|| iso[..10].to_string())
 }
 
+/// Local calendar date of an ISO timestamp.
+pub fn local_date(iso: &str, tz: Tz) -> Option<NaiveDate> {
+    chrono::DateTime::parse_from_rfc3339(iso)
+        .ok()
+        .map(|dt| dt.with_timezone(&tz).date_naive())
+}
+
 /// Format an ISO timestamp as a local time string (`HH:MM`).
 pub fn format_time_local(iso: &str, tz: Tz) -> String {
     chrono::DateTime::parse_from_rfc3339(iso)

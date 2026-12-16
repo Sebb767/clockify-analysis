@@ -75,6 +75,12 @@ pub enum Command {
         #[arg(long, default_value = "today")]
         day: String,
     },
+    /// List recently booked tickets ("ABC-123 (short description) ...") with their last entry
+    ListTickets {
+        /// Number of days to look back (today is always included)
+        #[arg(long, default_value_t = 14)]
+        days: u32,
+    },
     /// Show a summary of hours worked for a given month
     Summary {
         #[command(flatten)]

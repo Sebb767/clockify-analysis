@@ -5,6 +5,7 @@ mod config;
 mod date;
 mod kimai;
 mod mirror;
+mod tickets;
 mod timeentry;
 mod verbose;
 mod weekly;
@@ -502,6 +503,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
         Command::ShowEntries { day } => {
             timeentry::show(&client, &cfg, tz, &day).await?;
+        }
+
+        Command::ListTickets { days } => {
+            tickets::list(&client, tz, days).await?;
         }
 
         Command::TimeBudget { list, id } => {
