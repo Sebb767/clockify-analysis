@@ -15,6 +15,10 @@ use crate::{
     date,
 };
 
+mod insert;
+
+use insert::{InsertionPlan, plan_insertion};
+
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 const EARLIEST_START_MIN: u32 = 6 * 60;
@@ -29,9 +33,13 @@ pub struct Options {
     pub is_break: bool,
     pub description: Option<String>,
     pub force: bool,
+    pub insert: bool,
 }
 
 pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -> Result<()> {
+    if opts.insert && opts.start.eq_ignore_ascii_case("next") {
+        return Err("--insert requires an explicit --start time".into());
+    }
     let (year, month, day_n) = date::parse_day(&opts.day, tz)?;
     let duration = match &opts.time {
         Some(t) => date::parse_duration_minutes(t)?,
@@ -100,6 +108,15 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
         date::local_to_utc_iso(year, month, day_n, end_min / 60, end_min % 60, tz)?
     };
 
+    let insertion_plan = if opts.insert {
+        let start_secs = date::parse_iso_to_secs(&start_iso)
+            .ok_or_else(|| format!("Invalid start timestamp '{start_iso}'"))?;
+        let end_secs = date::parse_iso_to_secs(&end_iso)
+            .ok_or_else(|| format!("Invalid end timestamp '{end_iso}'"))?;
+        plan_insertion(start_secs, end_secs, &existing)?
+    } else {
+        InsertionPlan::default()
+    };
     let mut violations = validate(start_min, duration, opts.is_break, &description);
     if !date::is_workday(year, month, day_n) {
         violations.push(format!(
@@ -107,12 +124,14 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
         ));
     }
 
-    for ex in overlapping(&start_iso, &end_iso, &existing) {
-        violations.push(format!(
-            "overlaps with existing entry '{}' ({})",
-            ex.description.as_deref().unwrap_or("(no description)"),
-            local_range(ex, tz),
-        ));
+    if !opts.insert {
+        for ex in overlapping(&start_iso, &end_iso, &existing) {
+            violations.push(format!(
+                "overlaps with existing entry '{}' ({})",
+                ex.description.as_deref().unwrap_or("(no description)"),
+                local_range(ex, tz),
+            ));
+        }
     }
 
     if !violations.is_empty() {
@@ -123,6 +142,24 @@ pub async fn run(client: &ClockifyClient, cfg: &Config, tz: Tz, opts: Options) -
         if !opts.force {
             return Err("Entry not created (use --force to ignore restrictions)".into());
         }
+    }
+
+    if opts.insert && !insertion_plan.has_conflicts {
+        eprintln!("Warning: no existing entry conflicts with the insertion; creating anyway");
+    }
+
+    for update in &insertion_plan.updates {
+        api::update_time_entry(
+            client,
+            &user.default_workspace,
+            &user.id,
+            &update.previous,
+            &update.entry,
+        )
+        .await?;
+    }
+    for entry in &insertion_plan.creates {
+        api::create_time_entry(client, &user.default_workspace, &user.id, entry).await?;
     }
 
     let entry = NewTimeEntry {

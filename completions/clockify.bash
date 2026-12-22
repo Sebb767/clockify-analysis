@@ -86,7 +86,7 @@ _clockify() {
                 --time)  COMPREPLY=($(compgen -W "30m 1h 90m 2h" -- "$cur")) ;;
                 *)
                     if [[ "$cur" == -* ]] || _clockify_has_positional "$i" "$cword"; then
-                        COMPREPLY=($(compgen -W "--day --time --start --break --force --no-cache --cached --verbose --help" -- "$cur"))
+                        COMPREPLY=($(compgen -W "--day --time --start --insert --break --force --no-cache --cached --verbose --help" -- "$cur"))
                     else
                         _clockify_tickets "${COMP_WORDS[0]}"
                     fi

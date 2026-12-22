@@ -117,6 +117,15 @@ impl ClockifyClient {
             .await
     }
 
+    pub async fn put<B: serde::Serialize>(
+        &self,
+        path: &str,
+        body: &B,
+    ) -> Result<Response, ApiError> {
+        self.send(self.http.put(format!("{BASE_URL}{path}")).json(body))
+            .await
+    }
+
     pub async fn post_reports<B: serde::Serialize>(
         &self,
         path: &str,

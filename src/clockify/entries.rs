@@ -443,6 +443,7 @@ mod tests {
                 duration: None,
             },
             billable: false,
+            entry_type: Some("REGULAR".into()),
         }
     }
 

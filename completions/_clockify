@@ -70,6 +70,7 @@ _clockify() {
                         "--day[Day to create the entry for]:day:$days" \
                         '--time[Length, e.g. 2h or 30m]:time:(30m 1h 90m 2h)' \
                         "--start[Start time in h\\:mm format or 'next']:time:(next)" \
+                        '--insert[Insert and move or split conflicting entries]' \
                         '--break[Create a break]' \
                         '--force[Ignore creation restrictions]' \
                         '(--cached)--no-cache[Ignore cached data]' \
