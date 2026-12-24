@@ -62,6 +62,9 @@ pub enum Command {
         /// Start time in h:mm or hh:mm format, or 'next' to append to the day's last entry
         #[arg(long, default_value = "next")]
         start: String,
+        /// Insert at --start, moving conflicting entries and splitting containing entries
+        #[arg(long)]
+        insert: bool,
         /// Create a break (pause project) instead of a work entry
         #[arg(long = "break")]
         is_break: bool,

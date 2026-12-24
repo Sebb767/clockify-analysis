@@ -125,17 +125,18 @@ clockify create-default-entries [--day <day>] [--start <time>]
 Creates a single work entry or break for a given day.
 
 ```
-clockify create-entry [--day <day>] [--time <length>] [--start <time>] [--break] [--force] [description...]
+clockify create-entry [--day <day>] [--time <length>] [--start <time>] [--insert] [--break] [--force] [description...]
 ```
 
 - `--day` — same format as for `create-default-entries`. Defaults to `today`.
 - `--time` — length as `Xh` or `Xm` (e.g. `2h`, `30m`). Defaults to `2h`, or `30m` for breaks.
-- `--start` — start time in `h:mm`/`hh:mm`, or `next` (default) to append to the day's last entry. `next` fails if the day has no entries yet.
+- `--start` — start time in `h:mm`/`hh:mm`, or `next` (default) to append to the day's last entry. `next` fails if the day has no entries yet. With `--insert`, an explicit start time is required.
+- `--insert` — insert at `--start`, moving conflicting and following entries back-to-back while preserving their durations. An entry containing the insertion start is split into `(1/2)` and `(2/2)` parts. If nothing conflicts, a warning is printed and the entry is still created.
 - `--break` — create a break (in the pause project, non-billable).
 - `--force` — ignore the restrictions below (they are printed as warnings instead).
 - `description` — required for work entries, must be empty for breaks. Several words are joined with spaces, so quoting is optional. Shell completion offers the prefixes `ABC-123 (short description)` of tickets booked in the last 30 days (see [Shell completion](#shell-completion)).
 
-Restrictions: the day must be a workday (Mon–Fri), the length must be a multiple of 30 minutes and at most 2 hours, the entry must lie between 6:00 and 21:00, and it must not overlap an existing entry.
+Restrictions: the day must be a workday (Mon–Fri), the length must be a multiple of 30 minutes and at most 2 hours, the entry must lie between 6:00 and 21:00, and without `--insert` it must not overlap an existing entry.
 
 ---
 

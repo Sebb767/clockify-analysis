@@ -496,6 +496,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             day,
             time,
             start,
+            insert,
             is_break,
             force,
             description,
@@ -507,6 +508,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 is_break,
                 description: (!description.is_empty()).then(|| description.join(" ")),
                 force,
+                insert,
             };
             timeentry::run(&client, &cfg, tz, opts).await?;
         }

@@ -7,7 +7,7 @@ use crate::{cache, verbose::verbose};
 use super::{
     client::ClockifyClient,
     entries,
-    types::{NewTimeEntry, Project, TimeEntry, User, Workspace},
+    types::{Project, TimeEntry, UpdateTimeEntry, User, Workspace},
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -188,7 +188,7 @@ pub async fn create_time_entry(
     client: &ClockifyClient,
     workspace_id: &str,
     user_id: &str,
-    entry: &NewTimeEntry,
+    entry: &impl serde::Serialize,
 ) -> Result<TimeEntry> {
     let created = client
         .post(&format!("/workspaces/{workspace_id}/time-entries"), entry)
@@ -198,4 +198,25 @@ pub async fn create_time_entry(
     // The cached day of this entry is now incomplete.
     entries::invalidate(client, workspace_id, user_id, &created);
     Ok(created)
+}
+
+pub async fn update_time_entry(
+    client: &ClockifyClient,
+    workspace_id: &str,
+    user_id: &str,
+    previous: &TimeEntry,
+    entry: &UpdateTimeEntry,
+) -> Result<TimeEntry> {
+    let updated = client
+        .put(
+            &format!("/workspaces/{workspace_id}/time-entries/{}", previous.id),
+            entry,
+        )
+        .await?
+        .json::<TimeEntry>()
+        .await?;
+    // Moving an entry can change its day, so invalidate both versions.
+    entries::invalidate(client, workspace_id, user_id, previous);
+    entries::invalidate(client, workspace_id, user_id, &updated);
+    Ok(updated)
 }
